@@ -4208,56 +4208,64 @@ ${currentPageObj.sourceText}`;
             if (cmp) { cmp.classList.toggle('hidden', !show); cmp.classList.toggle('inline-flex', show); }
         }
 
-        // 이전 번역 vs 현재 번역 나란히 보기 (문단별로 골라 쓰기)
-        function openCompareTranslationsModal() {
+        // 이전 번역 vs 현재 번역 나란히 보기 (문단별로 양쪽 어디든 자유롭게 골라 쓰기)
+        function openCompareTranslationsModal(snap) {
             const idx = state.currentPage - 1;
             const p = state.pages[idx];
             if (!p || !(p.prevTranslated || "").trim() || isPageBusy(idx)) return;
             const split = (t) => (t || "").split(/\n\s*\n/).map(x => x.trim()).filter(Boolean);
+            // 처음 연 순간의 이전/지금 번역을 고정해 두고, 고를 때마다 이 둘 사이에서만 바꿉니다.
+            if (!snap || snap.page !== idx) snap = { page: idx, oldP: split(p.prevTranslated), curP: split(p.translatedText) };
+            const { oldP, curP } = snap;
             const build = (body) => {
                 body.innerHTML = "";
-                const oldP = split(p.prevTranslated), curP = split(p.translatedText);
+                const live = split(p.translatedText);
                 const n = Math.max(oldP.length, curP.length);
-                const head = mk('div', 'text-[11px] text-slate-500 mb-2', `${idx + 1}쪽 · 다른 문단은 노랗게 표시돼요. 왼쪽(이전) 문단의 '이걸로'를 누르면 그 문단만 바뀝니다.`);
-                const grid = mk('div', 'space-y-2');
+                body.append(mk('div', 'text-[11px] text-slate-500 mb-2', `${idx + 1}쪽 · 다른 문단은 노랗게, 지금 쓰는 쪽은 파란 테두리로 표시돼요. 문단마다 원하는 쪽의 '이걸로'를 눌러 몇 번이든 바꿀 수 있어요.`));
                 const labels = mk('div', 'grid grid-cols-2 gap-2 text-[11px] font-bold text-slate-500');
                 labels.append(mk('div', '', '이전 번역'), mk('div', '', '지금 번역'));
-                body.append(head, labels, grid);
+                const grid = mk('div', 'space-y-2');
+                body.append(labels, grid);
                 for (let i = 0; i < n; i++) {
                     const a = oldP[i], b = curP[i];
                     const diff = (a || "") !== (b || "");
                     const row = mk('div', 'grid grid-cols-2 gap-2');
-                    const mkCell = (txt, isOld) => {
-                        const c = mk('div', 'text-xs leading-relaxed p-2 rounded-lg border whitespace-pre-wrap ' + (diff ? 'bg-yellow-50 border-yellow-200' : 'bg-slate-50 border-slate-200'));
+                    const mkCell = (txt, side) => {
+                        const chosen = diff && txt && live[i] === txt && (side === 'old' ? true : live[i] !== a);
+                        const c = mk('div', 'text-xs leading-relaxed p-2 rounded-lg border whitespace-pre-wrap ' +
+                            (chosen ? 'bg-indigo-50 border-indigo-500 border-2' : diff ? 'bg-yellow-50 border-yellow-200' : 'bg-slate-50 border-slate-200'));
                         c.textContent = txt || '(없음)';
-                        if (isOld && diff && a && b !== undefined && i < curP.length) {
+                        if (diff && txt && !chosen && i < live.length) {
                             const use = mk('button', 'block mt-1.5 text-[11px] font-semibold text-indigo-700 hover:underline', '이걸로');
                             use.type = 'button';
                             use.addEventListener('click', () => {
-                                curP[i] = a;
-                                p.prevTranslated = p.translatedText;
-                                p.translatedText = curP.join('\n\n');
+                                live[i] = txt;
+                                p.translatedText = live.join('\n\n');
                                 p.status = 'done';
                                 renderCurrentPage();
                                 scheduleCloudSave();
-                                showToast(`${i + 1}번째 문단을 이전 번역으로 바꿨어요.`, 'success');
-                                openCompareTranslationsModal();
+                                openCompareTranslationsModal(snap);
                             });
                             c.append(use);
+                        } else if (chosen) {
+                            c.append(mk('div', 'mt-1.5 text-[11px] font-semibold text-indigo-600', '✓ 사용 중'));
                         }
                         return c;
                     };
-                    row.append(mkCell(a, true), mkCell(b, false));
+                    row.append(mkCell(a, 'old'), mkCell(b, 'cur'));
                     grid.append(row);
                 }
-                const bar = mk('div', 'flex gap-2 pt-3');
-                const all = mk('button', 'text-xs font-semibold bg-amber-100 hover:bg-amber-200 text-amber-800 border border-amber-300 rounded-lg px-3 py-1.5', '통째로 이전 번역 쓰기');
-                all.type = 'button';
-                all.addEventListener('click', () => { restorePreviousTranslation(); closeToolModal(); });
-                const keep = mk('button', 'text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg px-3 py-1.5', '지금 번역 유지');
-                keep.type = 'button';
-                keep.addEventListener('click', closeToolModal);
-                bar.append(all, keep);
+                const bar = mk('div', 'flex flex-wrap gap-2 pt-3');
+                const mkBtn = (label, cls, fn) => { const x = mk('button', 'text-xs font-semibold rounded-lg px-3 py-1.5 border ' + cls, label); x.type = 'button'; x.addEventListener('click', fn); return x; };
+                bar.append(
+                    mkBtn('전부 이전 번역으로', 'bg-amber-100 hover:bg-amber-200 text-amber-800 border-amber-300', () => {
+                        p.translatedText = oldP.join('\n\n'); p.status = 'done'; renderCurrentPage(); scheduleCloudSave(); openCompareTranslationsModal(snap);
+                    }),
+                    mkBtn('전부 지금 번역으로', 'bg-indigo-100 hover:bg-indigo-200 text-indigo-800 border-indigo-300', () => {
+                        p.translatedText = curP.join('\n\n'); p.status = 'done'; renderCurrentPage(); scheduleCloudSave(); openCompareTranslationsModal(snap);
+                    }),
+                    mkBtn('완료', 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300', () => { closeToolModal(); showToast('선택한 대로 저장했어요.', 'success'); })
+                );
                 body.append(bar);
             };
             openToolModal('번역 비교', build);
@@ -5299,7 +5307,7 @@ ${targetSnippet}`;
             document.getElementById('openGoogleTranslateBtn')?.addEventListener('click', openCurrentPageInGoogleTranslate);
 
             document.getElementById('restorePrevBtn')?.addEventListener('click', restorePreviousTranslation);
-            document.getElementById('compareTranslationsBtn')?.addEventListener('click', openCompareTranslationsModal);
+            document.getElementById('compareTranslationsBtn')?.addEventListener('click', () => openCompareTranslationsModal());
             document.getElementById('compareToggleBtn')?.addEventListener('click', toggleCompareMode);
             document.getElementById('paraCompareClose')?.addEventListener('click', () => document.getElementById('paraCompareCard')?.classList.add('hidden'));
             ['source', 'target'].forEach(kind => {
