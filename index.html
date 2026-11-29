@@ -20,6 +20,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- Lucide Icons -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
     <style>
         :root {
@@ -80,6 +82,19 @@
         }
         #sourceTextArea, #targetTextArea { font-size: var(--editor-font-size, 17px) !important; }
         html.dark-mode { filter: invert(0.92) hue-rotate(180deg); background: #fff; }
+        mark.hl { background:#fde68a; color:inherit; border-radius:2px; padding:0 1px; cursor:pointer; }
+        mark.hl[data-note="1"] { border-bottom:2px solid #f59e0b; }
+        body.ebook-fullscreen-active #targetContentWrapper { height:auto; min-height:100%; }
+        #ebookTopMetaBar { position:sticky; top:0; z-index:15; background:rgba(251,248,241,.94); backdrop-filter:blur(4px); }
+        body.ebook-theme-white .ebook-sheet-bg { background-color:#fff; background-image:none; }
+        body.ebook-theme-white #ebookTopMetaBar { background:rgba(255,255,255,.94); }
+        body.ebook-theme-dark { background:#1c1917 !important; }
+        body.ebook-theme-dark .ebook-sheet-bg { background-color:#1c1917; background-image:none; }
+        body.ebook-theme-dark #ebookTopMetaBar { background:rgba(28,25,23,.94); }
+        body.ebook-theme-dark #ebookReadView, body.ebook-theme-dark #ebookTopMetaBar span, body.ebook-theme-dark #ebookBookTitleMeta { color:#d6d3d1 !important; }
+        body.ebook-theme-dark #ebookReadView .en { color:#a8a29e !important; }
+        body.ebook-theme-dark mark.hl { color:#1c1917; }
+        body.ebook-theme-dark #ebookReaderFooter { background:#292524; border-color:#44403c; }
         .animate-spin-fast {
             animation: spin 0.8s linear infinite;
         }
@@ -108,6 +123,7 @@
                     <button type="button" id="openProjectsModalBtn" class="mt-0.5 flex items-center gap-1 text-xs text-slate-500 hover:text-indigo-600 transition group max-w-full" title="내 서재(프로젝트 목록) 열기">
                         <span id="docTitleDisplay" class="truncate max-w-[130px] sm:max-w-[240px] font-medium">샘플 원고: The Midnight Library (발췌)</span>
                         <i data-lucide="chevrons-up-down" class="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 shrink-0"></i>
+                        <span id="renameDocBtn" role="button" tabindex="0" class="shrink-0 p-0.5 rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50" title="파일 이름 바꾸기"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></span>
                     </button>
                 </div>
             </div>
@@ -141,11 +157,11 @@
                 <span class="hidden md:inline">내 서재</span>
             </button>
 
-            <label for="pdfUploadInput" class="cursor-pointer flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs sm:text-sm font-medium p-2 sm:px-3 sm:py-2 rounded-lg transition shadow-2xs" title="새 PDF 책 업로드">
+            <label for="pdfUploadInput" class="cursor-pointer flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs sm:text-sm font-medium p-2 sm:px-3 sm:py-2 rounded-lg transition shadow-2xs" title="PDF·TXT·DOCX·EPUB·HWPX·HTML 등 문서 열기">
                 <i data-lucide="file-up" class="w-4 h-4"></i>
-                <span class="hidden md:inline">PDF 열기</span>
+                <span class="hidden md:inline">문서 열기</span>
             </label>
-            <input type="file" id="pdfUploadInput" accept="application/pdf" class="hidden">
+            <input type="file" id="pdfUploadInput" accept=".pdf,.txt,.md,.markdown,.csv,.srt,.vtt,.html,.htm,.docx,.epub,.hwpx,application/pdf,text/plain" class="hidden">
 
             <div class="hidden xl:flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200">
                 <button type="button" id="fontSerifBtn" class="px-2.5 py-1 text-xs font-medium rounded-md bg-white text-slate-800 shadow-2xs transition">명조</button>
@@ -159,7 +175,7 @@
                     <i data-lucide="download" class="w-4 h-4 text-slate-500"></i>
                     <span class="hidden sm:inline">내보내기</span>
                 </button>
-                <div id="exportDropdown" class="hidden absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-50">
+                <div id="exportDropdown" class="hidden absolute right-0 mt-2 w-60 max-h-[75vh] overflow-y-auto bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-50">
                     <div class="px-3 py-1.5 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">현재 페이지</div>
                     <button type="button" id="copyCurrentBtn" class="w-full text-left px-3.5 py-2.5 text-xs sm:text-sm text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 flex items-center gap-2">
                         <i data-lucide="copy" class="w-4 h-4"></i> 현재 쪽 클립보드 복사
@@ -171,6 +187,23 @@
                     </button>
                     <button type="button" id="downloadMdBtn" class="w-full text-left px-3.5 py-2.5 text-xs sm:text-sm text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 flex items-center gap-2">
                         <i data-lucide="file-code" class="w-4 h-4"></i> 마크다운 파일 (.md)
+                    </button>
+                    <div class="my-1 border-t border-slate-100"></div>
+                    <div class="px-3 py-1.5 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">다른 앱으로 옮기기</div>
+                    <label class="flex items-center gap-2 px-3.5 py-1.5 text-[11px] text-slate-600 cursor-pointer">
+                        <input type="checkbox" id="exportIncludeSourceChk" class="rounded"> 영어 원문도 문단 아래에 함께 넣기
+                    </label>
+                    <button type="button" id="exportPdfBtn" class="w-full text-left px-3.5 py-2.5 text-xs sm:text-sm text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 flex items-center gap-2">
+                        <i data-lucide="file-down" class="w-4 h-4"></i> PDF (인쇄창에서 PDF로 저장)
+                    </button>
+                    <button type="button" id="exportDocxBtn" class="w-full text-left px-3.5 py-2.5 text-xs sm:text-sm text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 flex items-center gap-2">
+                        <i data-lucide="file-type" class="w-4 h-4"></i> Word 문서 (.docx)
+                    </button>
+                    <button type="button" id="exportEpubBtn" class="w-full text-left px-3.5 py-2.5 text-xs sm:text-sm text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 flex items-center gap-2">
+                        <i data-lucide="book-open" class="w-4 h-4"></i> 전자책 (.epub)
+                    </button>
+                    <button type="button" id="exportHtmlBtn" class="w-full text-left px-3.5 py-2.5 text-xs sm:text-sm text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 flex items-center gap-2">
+                        <i data-lucide="globe" class="w-4 h-4"></i> 웹 문서 (.html)
                     </button>
                     <div class="my-1 border-t border-slate-100"></div>
                     <div class="px-3 py-1.5 text-[11px] font-semibold text-indigo-600 uppercase tracking-wider">영구 백업 및 이어읽기</div>
@@ -249,10 +282,30 @@
                     <p class="text-[11px] text-slate-500 mb-2 leading-snug">
                         인물 이름 표기, 고유명사, 캐릭터별 말투(반말/존댓말)를 적어두면 모든 페이지 번역 시 반영합니다.
                     </p>
-                    <textarea id="translationNotesInput" rows="7" class="w-full text-xs p-3 bg-amber-50/40 border border-amber-200/90 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400 text-slate-700 leading-relaxed resize-y" placeholder="예:&#10;- Nora Seed: 노라 시드&#10;- Mrs. Elm: 엘름 부인 (노라에게 다정한 존댓말 사용)&#10;- The Midnight Library: 자정의 도서관">Nora Seed: 노라 시드
-Mrs. Elm: 엘름 부인 (노라에게 따뜻하고 다정한 존댓말 사용)
-The Midnight Library: 자정의 도서관
-Voltaire: 볼테르</textarea>
+                    <textarea id="translationNotesInput" rows="7" class="w-full text-xs p-3 bg-amber-50/40 border border-amber-200/90 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400 text-slate-700 leading-relaxed resize-y" placeholder="예:&#10;- Nora Seed: 노라 시드&#10;- Mrs. Elm: 엘름 부인 (노라에게 다정한 존댓말 사용)&#10;- The Midnight Library: 자정의 도서관"></textarea>
+                </div>
+
+                <div class="p-3 bg-sky-50/60 rounded-xl border border-sky-200/80 space-y-2">
+                    <div class="text-xs font-bold text-slate-700">번역 진행률</div>
+                    <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden"><div id="progressBar" class="h-full bg-sky-500 transition-all" style="width:0%"></div></div>
+                    <div id="progressText" class="text-[11px] text-slate-600 leading-relaxed whitespace-pre-line"></div>
+                    <div id="statsText" class="text-[11px] text-slate-500 border-t border-sky-200/70 pt-2 whitespace-pre-line"></div>
+                </div>
+
+                <div class="p-3 bg-slate-50 rounded-xl border border-slate-200/80 space-y-2">
+                    <div class="text-xs font-bold text-slate-700">도구</div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" id="openSearchBtn" class="text-xs font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-lg py-2 transition">책 전체 검색</button>
+                        <button type="button" id="openQaBtn" class="text-xs font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-lg py-2 transition">번역 점검</button>
+                        <button type="button" id="openRecordsBtn" class="col-span-2 text-xs font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-lg py-2 transition">단어장 · 하이라이트 · 메모</button>
+                        <button type="button" id="openResetBtn" class="col-span-2 text-xs font-semibold bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 rounded-lg py-2 transition">초기화 · 지우기</button>
+                    </div>
+                </div>
+
+                <div class="p-3 bg-amber-50/60 rounded-xl border border-amber-200/80 space-y-2">
+                    <div class="text-xs font-bold text-slate-700">이름·표현 일괄 바꾸기</div>
+                    <p class="text-[11px] text-slate-500 leading-relaxed">예: "럭키" → "비키". 재번역 없이 번역된 모든 쪽을 바로 고칩니다.</p>
+                    <button type="button" class="bulk-replace-open w-full text-xs font-semibold bg-white hover:bg-amber-50 text-amber-800 border border-amber-300 rounded-lg py-2 transition">일괄 바꾸기 열기</button>
                 </div>
 
                 <div class="p-3 bg-indigo-50/50 rounded-xl border border-indigo-200/70 space-y-2">
@@ -344,6 +397,8 @@ Voltaire: 볼테르</textarea>
                         <span>구글 번역에서 열기</span>
                     </button>
 
+                    
+
                     <button type="button" id="compareToggleBtn" class="flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs sm:text-sm font-semibold px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg transition shadow-2xs shrink-0" title="문단을 누르면 대응하는 원문/번역 문단을 나란히 보여줍니다">
                         <i data-lucide="columns-2" class="w-4 h-4"></i>
                         <span id="compareToggleText">문단 대조 꺼짐</span>
@@ -407,10 +462,14 @@ Voltaire: 볼테르</textarea>
                         <div id="targetContentWrapper" class="max-w-2xl mx-auto h-full relative transition-all duration-200">
                             <div id="ebookTopMetaBar" class="hidden items-center justify-between text-[11px] text-stone-400 pb-3 mb-3 border-b border-stone-200/70 select-none">
                                 <span id="ebookBookTitleMeta" class="truncate max-w-[65%] font-medium">샘플 원고</span>
+                                <button type="button" id="ebookBilingualBtn" class="mx-2 shrink-0 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border border-stone-300 bg-white text-stone-600 hover:bg-stone-100 transition">원문 함께 보기</button>
+                                <button type="button" id="ebookSettingsBtn" class="shrink-0 text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-stone-300 bg-white text-stone-600 hover:bg-stone-100 transition mr-2" title="글자 크기·배경색·넘기기 설정">Aa</button>
                                 <span id="ebookProgressMeta" class="font-semibold text-stone-500">1 / 3쪽</span>
                             </div>
 
                             <textarea id="targetTextArea" class="w-full h-full min-h-[260px] bg-transparent text-slate-900 text-[16px] sm:text-[17px] leading-[1.85] resize-none focus:outline-none select-text editor-font-serif" placeholder="상단의 '이 페이지 번역하기' 버튼을 누르면 번역문이 출력됩니다.&#10;&#10;번역 후 어색한 문장을 드래그하거나 선택하면 'AI 고쳐 쓰기'로 대체 표현을 추천받을 수 있습니다."></textarea>
+
+                            <div id="ebookReadView" class="hidden w-full pb-10 select-text editor-font-serif text-stone-800" style="font-size: calc(var(--editor-font-size, 17px) + 1px);"></div>
 
                             <div id="translationLoadingOverlay" class="hidden absolute inset-0 bg-white/80 backdrop-blur-2xs flex flex-col items-center justify-center z-10 rounded-xl pointer-events-none">
                                 <div class="w-9 h-9 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin-fast mb-2.5"></div>
@@ -465,6 +524,95 @@ Voltaire: 볼테르</textarea>
             <i data-lucide="wand-2" class="w-3.5 h-3.5 text-amber-300"></i>
             <span>AI 고쳐 쓰기</span>
         </button>
+    </div>
+
+    <!-- 선택 도구 바 -->
+    <div id="selBar" class="hidden fixed bottom-24 left-1/2 -translate-x-1/2 z-50 bg-stone-900 text-white rounded-full shadow-xl px-2 py-1.5 flex items-center gap-1 text-xs font-semibold">
+        <button type="button" id="selDictBtn" class="px-3 py-1.5 rounded-full hover:bg-stone-700">뜻 보기</button>
+        <button type="button" id="selHlBtn" class="px-3 py-1.5 rounded-full hover:bg-stone-700">하이라이트</button>
+        <button type="button" id="selMemoBtn" class="px-3 py-1.5 rounded-full hover:bg-stone-700">메모</button>
+    </div>
+
+    <!-- 단어 뜻 카드 -->
+    <div id="dictCard" class="hidden fixed bottom-24 left-1/2 -translate-x-1/2 w-[94vw] max-w-md max-h-[50vh] overflow-y-auto bg-white border border-indigo-200 rounded-2xl shadow-xl z-50 p-3 select-text">
+        <div class="flex items-start justify-between gap-2">
+            <div><span id="dictWord" class="text-base font-bold text-slate-900"></span><span id="dictPos" class="ml-2 text-[11px] text-slate-400"></span></div>
+            <button type="button" id="dictClose" class="text-slate-400 hover:text-slate-700 px-1">✕</button>
+        </div>
+        <div id="dictBody" class="mt-2 text-sm text-slate-700 leading-relaxed whitespace-pre-wrap"></div>
+        <button type="button" id="dictSaveBtn" disabled class="mt-3 w-full text-xs font-bold bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white rounded-lg py-2 transition">단어장에 저장</button>
+    </div>
+
+    <!-- 하이라이트/메모 카드 -->
+    <div id="annCard" class="hidden fixed bottom-24 left-1/2 -translate-x-1/2 w-[94vw] max-w-md bg-white border border-amber-300 rounded-2xl shadow-xl z-50 p-3 select-text">
+        <div class="flex items-start justify-between gap-2">
+            <span class="text-xs font-bold text-amber-700">하이라이트</span>
+            <button type="button" id="annClose" class="text-slate-400 hover:text-slate-700 px-1">✕</button>
+        </div>
+        <p id="annText" class="mt-1 text-sm text-slate-800 leading-relaxed whitespace-pre-wrap"></p>
+        <p id="annNote" class="mt-2 text-xs text-slate-600 bg-amber-50 rounded-lg px-2 py-1.5 whitespace-pre-wrap"></p>
+        <div class="mt-3 flex gap-2">
+            <button type="button" id="annEditBtn" class="flex-1 text-xs font-bold bg-white border border-slate-300 hover:bg-slate-50 rounded-lg py-2">메모 수정</button>
+            <button type="button" id="annDeleteBtn" class="flex-1 text-xs font-bold bg-white border border-rose-300 text-rose-600 hover:bg-rose-50 rounded-lg py-2">삭제</button>
+        </div>
+    </div>
+
+    <!-- 이북 설정 패널 -->
+    <div id="ebookSettingsPanel" class="hidden fixed top-14 right-3 w-60 bg-white border border-stone-300 rounded-2xl shadow-xl z-40 p-3 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-stone-700">글자 크기</span>
+            <div class="flex items-center gap-2">
+                <button type="button" id="ebookFontSmaller" class="px-3 py-1 text-xs font-bold bg-white border border-stone-300 rounded-lg hover:bg-stone-100">가−</button>
+                <span id="ebookFontLabel" class="text-xs font-semibold text-stone-700 w-6 text-center">17</span>
+                <button type="button" id="ebookFontLarger" class="px-3 py-1 text-sm font-bold bg-white border border-stone-300 rounded-lg hover:bg-stone-100">가+</button>
+            </div>
+        </div>
+        <div>
+            <div class="text-xs font-bold text-stone-700 mb-1.5">배경</div>
+            <div class="flex gap-2">
+                <button type="button" data-ebook-theme="paper" class="flex-1 text-xs font-semibold py-1.5 rounded-lg border border-stone-300 bg-[#fbf8f1]">종이</button>
+                <button type="button" data-ebook-theme="white" class="flex-1 text-xs font-semibold py-1.5 rounded-lg border border-stone-300 bg-white">흰색</button>
+                <button type="button" data-ebook-theme="dark" class="flex-1 text-xs font-semibold py-1.5 rounded-lg border border-stone-700 bg-stone-800 text-stone-100">어둡게</button>
+            </div>
+        </div>
+        <label class="flex items-center gap-2 text-xs text-stone-700 cursor-pointer">
+            <input type="checkbox" id="ebookTapFlipChk" class="rounded" checked> 화면 양옆을 눌러 쪽 넘기기
+        </label>
+    </div>
+
+    <!-- 도구 모달 (검색·점검·기록) -->
+    <div id="toolModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full sm:max-w-lg max-h-[85vh] rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col">
+            <div class="flex items-center justify-between px-4 py-3 border-b border-slate-200">
+                <span id="toolModalTitle" class="text-sm font-bold text-slate-800"></span>
+                <button type="button" id="toolModalClose" class="text-slate-400 hover:text-slate-700 px-1">✕</button>
+            </div>
+            <div id="toolModalBody" class="p-4 overflow-y-auto text-sm text-slate-700 space-y-3"></div>
+        </div>
+    </div>
+
+    <!-- 이름 일괄 바꾸기 -->
+    <div id="bulkReplaceModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto p-4 space-y-3">
+            <div class="flex items-center justify-between">
+                <span class="text-sm font-bold text-slate-800">이름·표현 일괄 바꾸기</span>
+                <button type="button" id="bulkReplaceClose" class="text-slate-400 hover:text-slate-700 px-1">✕</button>
+            </div>
+            <input id="bulkFindInput" type="text" placeholder="찾을 말 (예: 럭키)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300">
+            <input id="bulkReplaceInput" type="text" placeholder="바꿀 말 (예: 비키)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300">
+            <label class="flex items-start gap-2 text-[11px] text-slate-600 cursor-pointer">
+                <input id="bulkSkipAttached" type="checkbox" class="mt-0.5 rounded" checked>
+                다른 글자 뒤에 붙은 경우 제외 (예: "럭키"를 바꿔도 "김럭키"는 그대로)
+            </label>
+            <div id="bulkReplaceCount" class="text-xs font-semibold text-slate-600">찾을 말을 입력하면 발견된 곳을 목록으로 보여드려요.</div>
+            <div id="bulkMatchList" class="max-h-56 overflow-y-auto space-y-1 border border-slate-200 rounded-lg p-1.5 hidden"></div>
+            <label class="flex items-start gap-2 text-[11px] text-slate-600 cursor-pointer">
+                <input id="bulkAddToNotes" type="checkbox" class="mt-0.5 rounded" checked>
+                번역 노트에도 추가해서 앞으로 번역할 쪽에도 같은 표기를 쓰게 하기
+            </label>
+            <p class="text-[11px] text-slate-400 leading-relaxed">목록에서 체크한 곳만 바뀝니다. 조사(이/가, 은/는)는 자동으로 맞추지 않아요. 바뀐 쪽은 "이전 번역 복원"으로 되돌릴 수 있어요.</p>
+            <button type="button" id="bulkReplaceApply" class="w-full text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg py-2.5 transition">선택한 곳 바꾸기</button>
+        </div>
     </div>
 
     <!-- 문단 대조 카드 -->
@@ -761,7 +909,7 @@ Voltaire: 볼테르</textarea>
                 totalPages: 3,
                 selectedPreset: "default",
                 customStyle: "",
-                translationNotes: "Nora Seed: 노라 시드\nMrs. Elm: 엘름 부인 (노라에게 따뜻하고 다정한 존댓말 사용)\nThe Midnight Library: 자정의 도서관\nVoltaire: 볼테르",
+                translationNotes: "",
                 updatedAt: Date.now(),
                 pages: [
                     {
@@ -1131,7 +1279,7 @@ Voltaire: 볼테르</textarea>
             if (els.totalPagesDisplay) els.totalPagesDisplay.textContent = state.totalPages;
             if (els.pageInput) els.pageInput.max = state.totalPages;
             if (els.customStyleInput) els.customStyleInput.value = projectData.customStyle || "";
-            if (els.translationNotesInput) els.translationNotesInput.value = projectData.translationNotes ?? "";
+            if (els.translationNotesInput) els.translationNotesInput.value = stripOldDefaultNotes(projectData.translationNotes ?? "");
 
             applyPresetUI(state.selectedPreset);
             renderCurrentPage();
@@ -1139,6 +1287,40 @@ Voltaire: 볼테르</textarea>
             setTimeout(() => {
                 isApplyingRemoteUpdate = false;
             }, 50);
+        }
+
+        async function renameProject(projId) {
+            const isCurrent = projId === state.projectId;
+            const target = isCurrent ? null : state.allProjects.find(pr => pr.id === projId);
+            const oldTitle = isCurrent ? state.docTitle : (target?.docTitle || "");
+            const input = window.prompt('새 파일 이름을 입력하세요', oldTitle);
+            if (input === null) return;
+            const name = input.trim();
+            if (!name) { showToast('이름을 비워 둘 수 없습니다.', 'warning'); return; }
+            if (name === oldTitle) return;
+
+            try {
+                if (isCurrent) {
+                    state.docTitle = name;
+                    if (els.docTitleDisplay) els.docTitleDisplay.textContent = name;
+                    const entry = state.allProjects.find(pr => pr.id === projId);
+                    if (entry) entry.docTitle = name;
+                    updateEbookFooterState();
+                    await saveCurrentProjectToCloud();
+                } else if (target) {
+                    target.docTitle = name;
+                    await writeProjectToIDB(target);
+                    const docRef = getUserProjectDocRef(projId);
+                    if (docRef) {
+                        try { await setDoc(docRef, { docTitle: name }, { merge: true }); } catch (err) { /* 기기 내 저장만 유지 */ }
+                    }
+                }
+                renderProjectsListModal();
+                showToast(`파일 이름을 '${name}'(으)로 바꿨어요.`, 'success');
+            } catch (err) {
+                console.error(err);
+                showToast('이름을 바꾸는 중 오류가 발생했습니다.', 'error');
+            }
         }
 
         function renderProjectsListModal() {
@@ -1184,6 +1366,9 @@ Voltaire: 볼테르</textarea>
                             ${updatedStr ? `<span>${updatedStr}</span>` : ''}
                         </div>
                     </button>
+                    <button type="button" class="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition rename-project-btn shrink-0" title="이름 바꾸기">
+                        <i data-lucide="pencil" class="w-4 h-4"></i>
+                    </button>
                     <button type="button" class="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition delete-project-btn shrink-0" title="원고 삭제">
                         <i data-lucide="trash-2" class="w-4 h-4"></i>
                     </button>
@@ -1204,6 +1389,11 @@ Voltaire: 볼테르</textarea>
                         els.deleteTargetNameText.textContent = `'${proj.docTitle}' 원고와 번역 노트가 영구적으로 삭제됩니다.`;
                     }
                     els.deleteConfirmModalBackdrop?.classList.remove('hidden');
+                });
+
+                card.querySelector('.rename-project-btn')?.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    renameProject(proj.id);
                 });
 
                 els.projectsListContainer.appendChild(card);
@@ -2047,6 +2237,254 @@ Voltaire: 볼테르</textarea>
         }
 
         // ==========================================
+        // 문서 불러오기 (txt, md, html, docx, epub, hwpx 등)
+        // ==========================================
+        function htmlToText(html) {
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            doc.querySelectorAll('script,style,noscript,head').forEach(e => e.remove());
+            doc.querySelectorAll('br').forEach(e => e.replaceWith('\n'));
+            doc.querySelectorAll('p,div,h1,h2,h3,h4,h5,h6,li,tr,blockquote,section').forEach(e => e.append('\n\n'));
+            return (doc.body || doc.documentElement).textContent.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
+        }
+
+        function paginateText(text, target = 2200) {
+            const paras = text.replace(/\r\n?/g, '\n').split(/\n\s*\n/).map(t => t.trim()).filter(Boolean);
+            const pieces = [];
+            paras.forEach(par => {
+                if (par.length <= target * 1.5) { pieces.push(par); return; }
+                const sents = par.match(/[^.!?。？！]+[.!?。？！]+["')\]”’]*\s*|[^.!?。？！]+$/g) || [par];
+                let cur = "";
+                sents.forEach(sn => {
+                    if (cur && cur.length + sn.length > target) { pieces.push(cur.trim()); cur = ""; }
+                    cur += sn;
+                });
+                if (cur.trim()) pieces.push(cur.trim());
+            });
+            const pages = [];
+            let cur = "";
+            pieces.forEach(par => {
+                if (cur && cur.length + par.length + 2 > target) { pages.push(cur); cur = ""; }
+                cur += (cur ? "\n\n" : "") + par;
+            });
+            if (cur) pages.push(cur);
+            return pages;
+        }
+
+        async function extractTextFromFile(file) {
+            const ext = (file.name.split('.').pop() || "").toLowerCase();
+            if (['txt', 'md', 'markdown', 'csv', 'log', 'text'].includes(ext) || file.type === 'text/plain') {
+                return await file.text();
+            }
+            if (ext === 'srt' || ext === 'vtt') {
+                const t = await file.text();
+                return t.replace(/\r/g, '').split('\n')
+                    .filter(l => !/^\d+$/.test(l.trim()) && !/-->/.test(l) && l.trim() !== 'WEBVTT')
+                    .join(' ').replace(/<[^>]+>/g, '');
+            }
+            if (ext === 'html' || ext === 'htm') return htmlToText(await file.text());
+            if (ext === 'docx') {
+                if (typeof mammoth === 'undefined') throw new Error('Word 읽기 라이브러리를 아직 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
+                return (await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() })).value;
+            }
+            if (ext === 'epub') {
+                if (typeof JSZip === 'undefined') throw new Error('압축 라이브러리를 아직 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
+                const zip = await JSZip.loadAsync(await file.arrayBuffer());
+                const container = await zip.file('META-INF/container.xml').async('string');
+                const opfPath = new DOMParser().parseFromString(container, 'application/xml').querySelector('rootfile').getAttribute('full-path');
+                const opf = new DOMParser().parseFromString(await zip.file(opfPath).async('string'), 'application/xml');
+                const base = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/') + 1) : '';
+                const manifest = {};
+                opf.querySelectorAll('manifest > item').forEach(it => { manifest[it.getAttribute('id')] = it.getAttribute('href'); });
+                const parts = [];
+                for (const ref of opf.querySelectorAll('spine > itemref')) {
+                    const href = manifest[ref.getAttribute('idref')];
+                    if (!href) continue;
+                    const path = decodeURIComponent(new URL(href.replace(/#.*$/, ''), 'http://x/' + base).pathname.slice(1));
+                    const f = zip.file(path);
+                    if (f) parts.push(htmlToText(await f.async('string')));
+                }
+                return parts.join('\n\n');
+            }
+            if (ext === 'hwpx') {
+                if (typeof JSZip === 'undefined') throw new Error('압축 라이브러리를 아직 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
+                const zip = await JSZip.loadAsync(await file.arrayBuffer());
+                const names = Object.keys(zip.files).filter(n => /^Contents\/section\d+\.xml$/i.test(n))
+                    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+                if (!names.length) throw new Error('hwpx 본문을 찾지 못했습니다.');
+                const paras = [];
+                for (const n of names) {
+                    const xml = new DOMParser().parseFromString(await zip.file(n).async('string'), 'application/xml');
+                    Array.from(xml.getElementsByTagName('hp:p')).forEach(pEl => {
+                        const t = Array.from(pEl.getElementsByTagName('hp:t')).map(x => x.textContent).join('');
+                        if (t.trim()) paras.push(t.trim());
+                    });
+                }
+                return paras.join('\n\n');
+            }
+            if (['doc', 'hwp', 'rtf', 'odt', 'pages'].includes(ext)) {
+                throw new Error(`.${ext} 형식은 아직 읽지 못합니다. docx, hwpx, txt, PDF로 저장해서 열어 주세요.`);
+            }
+            throw new Error(`.${ext || '알 수 없는'} 형식은 지원하지 않습니다.`);
+        }
+
+        async function handleDocumentUpload(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+                return handlePdfUpload(event);
+            }
+            try {
+                els.projectsModalBackdrop?.classList.add('hidden');
+                showToast(`'${file.name}' 파일을 읽는 중입니다...`, 'info');
+                const text = await extractTextFromFile(file);
+                if (!text || !text.trim()) throw new Error('파일에서 텍스트를 찾지 못했습니다.');
+                const chunks = paginateText(text);
+                const pages = chunks.map((t, i) => ({ pageNumber: i + 1, sourceText: t, translatedText: "", status: "pending" }));
+
+                state.projectId = `doc-${Date.now()}`;
+                state.docTitle = file.name.replace(/\.[^.]+$/, '');
+                state.pages = pages;
+                state.totalPages = pages.length;
+                state.currentPage = 1;
+                if (els.docTitleDisplay) els.docTitleDisplay.textContent = state.docTitle;
+                if (els.totalPagesDisplay) els.totalPagesDisplay.textContent = pages.length;
+                if (els.pageInput) els.pageInput.max = pages.length;
+
+                renderCurrentPage();
+                await saveCurrentProjectToCloud();
+                showToast(`총 ${pages.length}쪽으로 나누어 불러왔어요. (한 쪽 약 2,000자)`, 'success');
+            } catch (err) {
+                console.error(err);
+                showToast(`문서를 읽지 못했습니다: ${err.message}`, 'error');
+            } finally {
+                event.target.value = '';
+            }
+        }
+
+        // ==========================================
+        // 내보내기 (PDF, Word, EPUB, HTML)
+        // ==========================================
+        const escXml = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+        function buildExportBlocks(includeSource) {
+            const out = [];
+            state.pages.forEach(pg => {
+                const tp = (pg.translatedText || "").split(/\n\s*\n/).map(t => t.trim()).filter(Boolean);
+                const sp = includeSource ? cleanPdfTextToParagraphs(pg.sourceText || "") : [];
+                if (!tp.length) {
+                    if (includeSource) sp.forEach(t => out.push({ ko: "", en: t }));
+                    return;
+                }
+                const groups = tp.map(() => []);
+                sp.forEach((t, i) => {
+                    const j = tp.length === sp.length ? i : paraIndexAtFraction(tp, paraMidFraction(sp, i));
+                    groups[j].push(t);
+                });
+                tp.forEach((t, j) => out.push({ ko: t, en: groups[j].join(' ') }));
+            });
+            return out;
+        }
+
+        function getExportContext() {
+            const includeSource = Boolean(document.getElementById('exportIncludeSourceChk')?.checked);
+            const blocks = buildExportBlocks(includeSource);
+            els.exportDropdown?.classList.add('hidden');
+            if (!blocks.length) {
+                showToast('내보낼 번역문이 없습니다. 먼저 번역해 주세요.', 'warning');
+                return null;
+            }
+            return { blocks, title: state.docTitle || '번역본', safeTitle: (state.docTitle || '번역본').replace(/[\\/:*?"<>|]/g, '_') };
+        }
+
+        function downloadBlob(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 2000);
+        }
+
+        const EXPORT_CSS = `@page{margin:20mm} body{font-family:'Noto Serif KR','Nanum Myeongjo','Apple SD Gothic Neo','Malgun Gothic',serif;max-width:720px;margin:2rem auto;padding:0 1rem;color:#222;line-height:1.9} h1{font-size:1.5em;margin-bottom:1.5em} .blk{margin-bottom:1.1em;break-inside:avoid} .ko{margin:0 0 .4em;font-size:1.02em} .en{margin:0 0 .6em;padding-left:.8em;border-left:3px solid #e5c97a;color:#777;font-size:.82em;font-family:system-ui,sans-serif;line-height:1.6}`;
+
+        function buildExportBody(blocks, xhtml) {
+            const br = xhtml ? '<br/>' : '<br>';
+            return blocks.map(b => `<div class="blk">${b.ko ? `<p class="ko">${escXml(b.ko).replace(/\n/g, br)}</p>` : ''}${b.en ? `<p class="en">${escXml(b.en)}</p>` : ''}</div>`).join('');
+        }
+
+        function buildExportHtml(ctx) {
+            return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${escXml(ctx.title)}</title><style>${EXPORT_CSS}</style></head><body><h1>${escXml(ctx.title)}</h1>${buildExportBody(ctx.blocks, false)}</body></html>`;
+        }
+
+        function exportAsHtml() {
+            const ctx = getExportContext();
+            if (!ctx) return;
+            downloadBlob(new Blob([buildExportHtml(ctx)], { type: 'text/html;charset=utf-8' }), `${ctx.safeTitle}_번역.html`);
+            showToast('웹 문서(.html)를 저장했어요.', 'success');
+        }
+
+        function exportAsPdf() {
+            const ctx = getExportContext();
+            if (!ctx) return;
+            const iframe = document.createElement('iframe');
+            iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+            document.body.appendChild(iframe);
+            const d = iframe.contentWindow.document;
+            d.open();
+            d.write(buildExportHtml(ctx));
+            d.close();
+            showToast("인쇄 창이 열리면 대상을 'PDF로 저장'으로 선택해 주세요.", 'info');
+            setTimeout(() => {
+                iframe.contentWindow.focus();
+                iframe.contentWindow.print();
+                setTimeout(() => iframe.remove(), 60000);
+            }, 400);
+        }
+
+        async function exportAsDocx() {
+            const ctx = getExportContext();
+            if (!ctx) return;
+            if (typeof JSZip === 'undefined') { showToast('압축 라이브러리를 아직 불러오지 못했습니다.', 'warning'); return; }
+            const run = (text, opts = {}) => {
+                const lines = String(text).split('\n');
+                const inner = lines.map((l, i) => `${i ? '<w:br/>' : ''}<w:t xml:space="preserve">${escXml(l)}</w:t>`).join('');
+                return `<w:r><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia" w:eastAsia="맑은 고딕"/>${opts.bold ? '<w:b/>' : ''}${opts.color ? `<w:color w:val="${opts.color}"/>` : ''}<w:sz w:val="${opts.size || 22}"/></w:rPr>${inner}</w:r>`;
+            };
+            const para = (text, opts = {}) => `<w:p><w:pPr><w:spacing w:after="${opts.after ?? 160}" w:line="360" w:lineRule="auto"/></w:pPr>${run(text, opts)}</w:p>`;
+            let body = para(ctx.title, { bold: true, size: 36, after: 320 });
+            ctx.blocks.forEach(b => {
+                if (b.ko) body += para(b.ko, { after: b.en ? 60 : 160 });
+                if (b.en) body += para(b.en, { color: '777777', size: 18, after: 160 });
+            });
+            const zip = new JSZip();
+            zip.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+            zip.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+            zip.file('word/document.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr/></w:body></w:document>`);
+            const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+            downloadBlob(blob, `${ctx.safeTitle}_번역.docx`);
+            showToast('Word 문서(.docx)를 저장했어요.', 'success');
+        }
+
+        async function exportAsEpub() {
+            const ctx = getExportContext();
+            if (!ctx) return;
+            if (typeof JSZip === 'undefined') { showToast('압축 라이브러리를 아직 불러오지 못했습니다.', 'warning'); return; }
+            const zip = new JSZip();
+            zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
+            zip.file('META-INF/container.xml', '<?xml version="1.0" encoding="UTF-8"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>');
+            const t = escXml(ctx.title);
+            zip.file('OEBPS/book.xhtml', `<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" lang="ko"><head><meta charset="utf-8"/><title>${t}</title><style>${EXPORT_CSS}</style></head><body><h1>${t}</h1>${buildExportBody(ctx.blocks, true)}</body></html>`);
+            zip.file('OEBPS/nav.xhtml', `<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><meta charset="utf-8"/><title>목차</title></head><body><nav epub:type="toc"><ol><li><a href="book.xhtml">${t}</a></li></ol></nav></body></html>`);
+            const uid = `urn:uuid:${(crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(16).slice(2))}`;
+            zip.file('OEBPS/content.opf', `<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="uid">${uid}</dc:identifier><dc:title>${t}</dc:title><dc:language>ko</dc:language><meta property="dcterms:modified">${new Date().toISOString().replace(/\.\d+Z$/, 'Z')}</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="book" href="book.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="book"/></spine></package>`);
+            const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/epub+zip' });
+            downloadBlob(blob, `${ctx.safeTitle}_번역.epub`);
+            showToast('전자책(.epub)을 저장했어요.', 'success');
+        }
+
+        // ==========================================
         // 5. 페이지 렌더링 및 반응형 탭 제어
         // ==========================================
         function applyPresetUI(presetKey) {
@@ -2232,6 +2670,7 @@ Voltaire: 볼테르</textarea>
         }
 
         function updateEbookFooterState() {
+            renderEbookBilingual();
             if (!els.ebookPageIndicator) return;
             const pageObj = state.pages[state.currentPage - 1];
             const isTranslating = isPageBusy(state.currentPage - 1);
@@ -2239,7 +2678,7 @@ Voltaire: 볼테르</textarea>
 
             els.ebookPageIndicator.textContent = `${state.currentPage} / ${state.totalPages}쪽`;
             if (els.ebookBookTitleMeta) els.ebookBookTitleMeta.textContent = state.docTitle || '원고';
-            if (els.ebookProgressMeta) els.ebookProgressMeta.textContent = `${state.currentPage} / ${state.totalPages}쪽`;
+            if (els.ebookProgressMeta) els.ebookProgressMeta.textContent = `${state.currentPage} / ${state.totalPages}쪽 · 번역 ${state.pages.filter(pp => pp.translatedText && pp.translatedText.trim()).length}`;
             if (els.ebookPrevPageBtn) els.ebookPrevPageBtn.disabled = state.currentPage <= 1;
             if (els.ebookNextPageBtn) els.ebookNextPageBtn.disabled = state.currentPage >= state.totalPages;
 
@@ -2289,6 +2728,7 @@ Voltaire: 볼테르</textarea>
 
             state.currentPage = clamped;
             renderCurrentPage();
+            scrollReaderToTop();
             scheduleCloudSave();
 
             const pageObj = state.pages[state.currentPage - 1];
@@ -2335,6 +2775,7 @@ Voltaire: 볼테르</textarea>
 
         function updateStatusBadge(status) {
             updateRestoreBtn();
+            updateProgressPanel();
             if (!els.pageStatusBadge) return;
             if (status === 'done') {
                 els.pageStatusBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200";
@@ -2506,6 +2947,628 @@ ${currentPageObj.sourceText}`;
                     showToast('원문이 길어 직접 복사해서 붙여넣어야 합니다.', 'warning');
                 }
             }
+        }
+
+        // ---------- 쪽 이동 시 맨 위로 ----------
+        function scrollReaderToTop() {
+            const reset = () => {
+                [els.targetScrollContainer, els.sourceScrollContainer, els.targetTextArea, els.sourceTextArea, document.getElementById('ebookReadView')]
+                    .forEach(el => { if (el) el.scrollTop = 0; });
+            };
+            reset();
+            requestAnimationFrame(reset);
+        }
+
+        // ---------- 이북: 원문 함께 보기 (문단별) ----------
+        let ebookBilingual = safeGetStorage('ai_translator_ebook_bilingual', 'false') === 'true';
+        let ebookViewSig = "";
+
+        function stripOldDefaultNotes(text) {
+            const old = new Set([
+                "Nora Seed: 노라 시드",
+                "Mrs. Elm: 엘름 부인 (노라에게 따뜻하고 다정한 존댓말 사용)",
+                "The Midnight Library: 자정의 도서관",
+                "Voltaire: 볼테르"
+            ]);
+            return String(text || "").split('\n').filter(l => !old.has(l.trim())).join('\n').replace(/^\s+|\s+$/g, '');
+        }
+
+        function mk(tag, cls, text) {
+            const e = document.createElement(tag);
+            if (cls) e.className = cls;
+            if (text !== undefined) e.textContent = text;
+            return e;
+        }
+
+        function loadJson(key, def) {
+            try { const v = safeGetStorage(key, ''); return v ? JSON.parse(v) : def; } catch (e) { return def; }
+        }
+        function saveJson(key, val) { safeSetStorage(key, JSON.stringify(val)); }
+        const annStorageKey = () => `ai_translator_annotations_${state.projectId}`;
+        const getAnnotations = () => loadJson(annStorageKey(), []);
+        const setAnnotations = (list) => saveJson(annStorageKey(), list);
+
+        function appendMarked(el, text, anns) {
+            const hits = [];
+            anns.forEach(a => {
+                const i = a.text ? text.indexOf(a.text) : -1;
+                if (i >= 0) hits.push({ s: i, e: i + a.text.length, a });
+            });
+            if (!hits.length) { el.textContent = text; return; }
+            hits.sort((x, y) => x.s - y.s);
+            let pos = 0;
+            hits.forEach(h => {
+                if (h.s < pos) return;
+                if (h.s > pos) el.append(text.slice(pos, h.s));
+                const m = mk('mark', 'hl', text.slice(h.s, h.e));
+                m.className = 'hl';
+                m.dataset.id = h.a.id;
+                if (h.a.note) m.dataset.note = "1";
+                el.append(m);
+                pos = h.e;
+            });
+            if (pos < text.length) el.append(text.slice(pos));
+        }
+
+        function renderEbookStreamText(text) {
+            const view = document.getElementById('ebookReadView');
+            if (!view) return;
+            view.classList.remove('hidden');
+            view.innerHTML = "";
+            text.split(/\n\s*\n/).map(t => t.trim()).filter(Boolean).forEach(t => {
+                const b = mk('div', 'mb-5');
+                b.append(mk('p', 'leading-[1.95] whitespace-pre-wrap', t));
+                view.append(b);
+            });
+            ebookViewSig = "";
+        }
+
+        function renderEbookBilingual() {
+            const view = document.getElementById('ebookReadView');
+            const ta = els.targetTextArea;
+            const btn = document.getElementById('ebookBilingualBtn');
+            if (!view || !ta) return;
+            if (btn) {
+                btn.textContent = ebookBilingual ? '원문 숨기기' : '원문 함께 보기';
+                btn.classList.toggle('bg-amber-100', ebookBilingual);
+                btn.classList.toggle('border-amber-300', ebookBilingual);
+            }
+            const on = Boolean(state.isEbookFullscreen);
+            view.classList.toggle('hidden', !on);
+            ta.classList.toggle('hidden', on);
+            if (!on) return;
+            if (isPageBusy(state.currentPage - 1)) return;
+
+            const pg = state.pages[state.currentPage - 1];
+            if (!pg) return;
+            const anns = getAnnotations().filter(a => a.page === state.currentPage);
+            const sig = `${state.currentPage}|${ebookBilingual}|${anns.map(a => a.id + a.note).join(',')}|${pg.sourceText}|${pg.translatedText}`;
+            if (sig === ebookViewSig && view.childElementCount) return;
+            ebookViewSig = sig;
+            view.innerHTML = "";
+
+            const sp = cleanPdfTextToParagraphs(pg.sourceText || "");
+            const tp = (pg.translatedText || "").split(/\n\s*\n/).map(t => t.trim()).filter(Boolean);
+            const makeEn = (text) => {
+                const en = mk('p', 'en mt-1.5 pl-3 border-l-2 border-amber-300 text-stone-500 leading-relaxed whitespace-pre-wrap');
+                en.style.fontSize = "0.82em";
+                en.style.fontFamily = "var(--font-sans, ui-sans-serif, system-ui, sans-serif)";
+                appendMarked(en, text, anns);
+                return en;
+            };
+
+            if (!tp.length) {
+                view.append(mk('p', 'text-xs text-stone-400 mb-4', '아직 번역되지 않은 쪽입니다. 아래의 "번역하기"를 눌러 주세요.'));
+                if (ebookBilingual) sp.forEach(t => {
+                    const block = mk('div', 'mb-4');
+                    const en = makeEn(t);
+                    en.classList.remove('mt-1.5');
+                    block.append(en);
+                    view.append(block);
+                });
+                return;
+            }
+
+            const groups = tp.map(() => []);
+            if (ebookBilingual) {
+                sp.forEach((t, i) => {
+                    const j = tp.length === sp.length ? i : paraIndexAtFraction(tp, paraMidFraction(sp, i));
+                    groups[j].push(t);
+                });
+            }
+            tp.forEach((t, j) => {
+                const block = mk('div', 'mb-5');
+                const ko = mk('p', 'leading-[1.95] whitespace-pre-wrap');
+                appendMarked(ko, t, anns);
+                block.append(ko);
+                if (groups[j].length) block.append(makeEn(groups[j].join(' ')));
+                view.append(block);
+            });
+        }
+
+        // ==========================================
+        // 진행률 · 읽기 통계
+        // ==========================================
+        const translationDurations = [];
+        const fmtK = (n) => n >= 10000 ? `${(n / 10000).toFixed(1)}만` : n >= 1000 ? `${Math.round(n / 100) / 10}천` : String(n);
+        const fmtDur = (sec) => sec >= 3600 ? `${Math.floor(sec / 3600)}시간 ${Math.round((sec % 3600) / 60)}분` : `${Math.max(1, Math.round(sec / 60))}분`;
+
+        function updateProgressPanel() {
+            const bar = document.getElementById('progressBar');
+            const txt = document.getElementById('progressText');
+            if (!bar || !txt) return;
+            const total = state.pages.length;
+            const remain = state.pages.filter(pp => !(pp.translatedText && pp.translatedText.trim()));
+            const done = total - remain.length;
+            const pct = total ? Math.round(done / total * 100) : 0;
+            bar.style.width = pct + '%';
+            let line = `${done} / ${total}쪽 번역 완료 (${pct}%)`;
+            if (remain.length) {
+                const remChars = remain.reduce((a, pp) => a + (pp.sourceText || "").length, 0);
+                const inTok = Math.round(remChars / 4 + 700 * remain.length);
+                const outTok = Math.round(remChars * 0.6);
+                line += `\n남은 ${remain.length}쪽 · 원문 약 ${remChars.toLocaleString()}자\n예상 토큰(대략): 입력 ${fmtK(inTok)} / 출력 ${fmtK(outTok)}`;
+                if (translationDurations.length) {
+                    const avg = translationDurations.reduce((a, b) => a + b, 0) / translationDurations.length;
+                    line += `\n예상 남은 시간: 약 ${fmtDur(avg * remain.length)} (쪽당 평균 ${Math.round(avg)}초)`;
+                }
+            }
+            txt.textContent = line;
+        }
+
+        const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+        function updateStatsPanel(stats) {
+            const out = document.getElementById('statsText');
+            if (!out) return;
+            stats = stats || loadJson('ai_translator_stats', { days: {} });
+            const today = stats.days[todayKey()] || { pages: [], sec: 0 };
+            let streak = 0;
+            const d = new Date();
+            const active = (k) => stats.days[k] && (stats.days[k].sec >= 60 || stats.days[k].pages.length > 0);
+            const keyOf = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+            if (!active(keyOf(d))) d.setDate(d.getDate() - 1);
+            while (active(keyOf(d))) { streak++; d.setDate(d.getDate() - 1); }
+            out.textContent = `오늘 읽은 쪽 ${today.pages.length} · ${Math.floor(today.sec / 60)}분\n연속 읽기 ${streak}일`;
+        }
+
+        // ==========================================
+        // 도구 모달 · 검색 · 번역 점검 · 단어장/하이라이트
+        // ==========================================
+        function openToolModal(title, build) {
+            const m = document.getElementById('toolModal');
+            const body = document.getElementById('toolModalBody');
+            if (!m || !body) return;
+            document.getElementById('toolModalTitle').textContent = title;
+            body.innerHTML = "";
+            build(body);
+            m.classList.remove('hidden');
+        }
+        function closeToolModal() { document.getElementById('toolModal')?.classList.add('hidden'); }
+        function jumpToPage(n) {
+            closeToolModal();
+            if (els.sidebar && window.innerWidth < 768) { els.sidebar.classList.add('hidden'); els.sidebarBackdrop?.classList.add('hidden'); }
+            navigateToPage(n, { forceRender: true });
+            scrollReaderToTop();
+        }
+
+        function openSearchModal() {
+            openToolModal('책 전체 검색', body => {
+                const input = mk('input', 'w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300');
+                input.placeholder = '찾을 단어나 문장 (원문·번역문 모두 검색)';
+                const out = mk('div', 'space-y-2');
+                body.append(input, out);
+                const run = () => {
+                    out.innerHTML = "";
+                    const q = input.value.trim().toLowerCase();
+                    if (!q) return;
+                    let n = 0;
+                    for (let i = 0; i < state.pages.length && n < 150; i++) {
+                        const pg = state.pages[i];
+                        [['원문', pg.sourceText], ['번역', pg.translatedText]].forEach(([tag, txt]) => {
+                            if (!txt || n >= 150) return;
+                            const low = txt.toLowerCase();
+                            let idx = low.indexOf(q), cnt = 0;
+                            while (idx >= 0 && cnt < 3 && n < 150) {
+                                const st = Math.max(0, idx - 30), en = Math.min(txt.length, idx + q.length + 50);
+                                const b = mk('button', 'w-full text-left p-2 rounded-lg border border-slate-200 hover:bg-indigo-50 text-xs leading-relaxed');
+                                b.type = 'button';
+                                b.append(mk('span', 'font-bold text-indigo-700 mr-1.5', `${i + 1}쪽·${tag}`), document.createTextNode((st > 0 ? '…' : '') + txt.slice(st, idx)));
+                                b.append(mk('mark', 'bg-yellow-200', txt.slice(idx, idx + q.length)), document.createTextNode(txt.slice(idx + q.length, en) + (en < txt.length ? '…' : '')));
+                                b.addEventListener('click', () => jumpToPage(i + 1));
+                                out.append(b);
+                                n++; cnt++;
+                                idx = low.indexOf(q, idx + q.length);
+                            }
+                        });
+                    }
+                    if (!n) out.append(mk('div', 'text-xs text-slate-400', '검색 결과가 없습니다.'));
+                };
+                let t = null;
+                input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 250); });
+                setTimeout(() => input.focus(), 50);
+            });
+        }
+
+        function openQualityModal() {
+            const notes = els.translationNotesInput?.value || "";
+            const terms = [], bans = [];
+            notes.split('\n').forEach(raw => {
+                const l = raw.trim().replace(/^[-•*]\s*/, '');
+                let m = l.match(/^표기 통일:\s*"(.+?)"\s*대신\s*"(.+?)"/);
+                if (m) { bans.push({ bad: m[1], good: m[2] }); return; }
+                m = l.match(/^([A-Za-z][A-Za-z .'’\-]{0,40})\s*[:：→]\s*(.+)$/);
+                if (m) {
+                    const ko = m[2].split(/[,(（\/;]|\s→/)[0].trim();
+                    if (ko) terms.push({ en: m[1].trim(), ko });
+                }
+            });
+            const issues = [];
+            let checked = 0;
+            state.pages.forEach((pg, i) => {
+                const t = (pg.translatedText || "").trim();
+                if (!t) return;
+                checked++;
+                const src = pg.sourceText || "";
+                const found = [];
+                const ratio = t.length / Math.max(src.length, 1);
+                if (ratio < 0.4) found.push(`번역이 원문보다 많이 짧습니다 (${Math.round(ratio * 100)}%) · 누락 의심`);
+                else if (ratio > 1.6) found.push(`번역이 원문보다 많이 깁니다 (${Math.round(ratio * 100)}%)`);
+                const sp = cleanPdfTextToParagraphs(src).length;
+                const tp = t.split(/\n\s*\n/).filter(x => x.trim()).length;
+                if (sp >= 4 && tp < sp * 0.5) found.push(`문단 수 차이가 큽니다 (원문 ${sp} / 번역 ${tp})`);
+                const eng = t.match(/[A-Za-z][A-Za-z ,.'’"\-]{45,}/);
+                if (eng) found.push(`번역되지 않은 영어 의심: "${eng[0].slice(0, 40)}…"`);
+                terms.forEach(({ en, ko }) => {
+                    const re = new RegExp('\\b' + en.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i');
+                    if (re.test(src) && !t.includes(ko)) found.push(`용어 확인: ${en} → ${ko}`);
+                });
+                bans.forEach(({ bad, good }) => { if (t.includes(bad)) found.push(`"${bad}" 표기가 남아 있습니다 (→ "${good}")`); });
+                if (t.length < 700 && /저작권/.test(t) && /(없습니다|않습니다|수 없)/.test(t)) found.push('모델의 거절 문장일 수 있습니다');
+                if (found.length) issues.push({ page: i + 1, found });
+            });
+            openToolModal('번역 점검', body => {
+                body.append(mk('div', 'text-xs text-slate-500', `번역된 ${checked}쪽 중 확인이 필요한 쪽 ${issues.length}개 (번역 노트의 용어집과 표기 통일 규칙도 함께 검사했어요)`));
+                if (!issues.length) body.append(mk('div', 'text-sm text-emerald-700 font-semibold', '눈에 띄는 문제를 찾지 못했습니다.'));
+                issues.slice(0, 100).forEach(it => {
+                    const b = mk('button', 'w-full text-left p-2.5 rounded-lg border border-slate-200 hover:bg-amber-50');
+                    b.type = 'button';
+                    b.append(mk('div', 'text-xs font-bold text-indigo-700', `${it.page}쪽`));
+                    it.found.forEach(f => b.append(mk('div', 'text-xs text-slate-600 leading-relaxed', '· ' + f)));
+                    b.addEventListener('click', () => jumpToPage(it.page));
+                    body.append(b);
+                });
+            });
+        }
+
+        function openResetModal() {
+            const actions = [
+                { label: '이 쪽 번역만 지우기', desc: '지금 보는 쪽의 번역문을 비웁니다. (이전 번역 복원으로 되돌릴 수 있어요)', run: () => {
+                    const pg = state.pages[state.currentPage - 1];
+                    if (!pg || !pg.translatedText.trim()) { showToast('지울 번역문이 없습니다.', 'info'); return false; }
+                    pg.prevTranslated = pg.translatedText; pg.translatedText = ""; pg.status = "pending";
+                    return true;
+                } },
+                { label: '이 책의 번역 전체 지우기', desc: '모든 쪽의 번역문을 비우고 원문만 남깁니다. (쪽별 이전 번역 복원 가능)', run: () => {
+                    state.pages.forEach(pg => { if (pg.translatedText.trim()) { pg.prevTranslated = pg.translatedText; } pg.translatedText = ""; pg.status = "pending"; });
+                    return true;
+                } },
+                { label: '번역 노트 비우기', desc: '사이드바의 번역 노트 내용을 모두 지웁니다.', run: () => {
+                    if (els.translationNotesInput) { els.translationNotesInput.value = ""; els.translationNotesInput.dispatchEvent(new Event('input')); }
+                    return true;
+                } },
+                { label: '단어장 · 하이라이트 · 메모 지우기', desc: '이 브라우저에 저장된 단어장과 이 책의 하이라이트·메모를 삭제합니다.', run: () => {
+                    safeRemoveStorage(VOCAB_KEY); safeRemoveStorage(annStorageKey());
+                    ebookViewSig = "";
+                    return true;
+                } },
+                { label: '보기 설정 초기화', desc: '글자 크기, 다크 모드, 이북 설정, 모델 선택을 기본값으로 되돌리고 새로고침합니다. (API 키는 유지)', run: () => {
+                    ['ai_translator_font_size', 'ai_translator_dark_mode', 'ai_translator_ebook_theme', 'ai_translator_ebook_tapflip', 'ai_translator_ebook_bilingual', 'ai_translator_gemini_model_choice', 'ai_translator_auto_glossary', 'ai_translator_stats'].forEach(k => safeRemoveStorage(k));
+                    setTimeout(() => location.reload(), 300);
+                    return false;
+                } }
+            ];
+            openToolModal('초기화 · 지우기', body => {
+                body.append(mk('div', 'text-xs text-slate-500', '누르면 한 번 더 확인합니다. 책 원문과 API 키는 지워지지 않아요.'));
+                actions.forEach(a => {
+                    const b = mk('button', 'w-full text-left p-3 rounded-lg border border-slate-200 hover:bg-rose-50');
+                    b.type = 'button';
+                    b.append(mk('div', 'text-sm font-bold text-rose-600', a.label), mk('div', 'text-xs text-slate-500 mt-0.5 leading-relaxed', a.desc));
+                    b.addEventListener('click', () => {
+                        if (!window.confirm(`${a.label}\n\n${a.desc}\n\n진행할까요?`)) return;
+                        if (state.activeStreamAbortController) cancelActiveTranslation(true);
+                        const changed = a.run();
+                        if (changed) { renderCurrentPage(); scheduleCloudSave(); updateProgressPanel(); showToast('완료했어요.', 'success'); }
+                        closeToolModal();
+                    });
+                    body.append(b);
+                });
+            });
+        }
+
+        function openRecordsModal(tab = 'vocab') {
+            openToolModal('단어장 · 하이라이트 · 메모', body => {
+                const tabs = mk('div', 'flex gap-2');
+                const content = mk('div', 'space-y-2');
+                const mkTab = (id, label) => {
+                    const b = mk('button', `flex-1 text-xs font-bold py-2 rounded-lg border ${tab === id ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-700 border-slate-300'}`, label);
+                    b.type = 'button';
+                    b.addEventListener('click', () => openRecordsModal(id));
+                    return b;
+                };
+                tabs.append(mkTab('vocab', '단어장'), mkTab('notes', '이 책의 하이라이트·메모'));
+                body.append(tabs, content);
+
+                if (tab === 'vocab') {
+                    const list = loadJson(VOCAB_KEY, []);
+                    if (!list.length) content.append(mk('div', 'text-xs text-slate-400', '저장한 단어가 없습니다. 원문에서 단어를 선택하고 "뜻 보기"를 눌러 보세요.'));
+                    else {
+                        const exp = mk('button', 'w-full text-xs font-bold bg-white border border-slate-300 hover:bg-slate-50 rounded-lg py-2', `CSV로 내보내기 (${list.length}개, 엑셀·Anki용)`);
+                        exp.type = 'button';
+                        exp.addEventListener('click', () => {
+                            const q = (v) => `"${String(v || '').replace(/"/g, '""')}"`;
+                            const csv = '\ufeff' + list.map(v => [q(v.lemma || v.word), q(`${v.pos ? '[' + v.pos + '] ' : ''}${v.meaning}`), q(v.example), q(v.ctx)].join(',')).join('\n');
+                            downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), '단어장.csv');
+                        });
+                        content.append(exp);
+                    }
+                    list.forEach((v, i) => {
+                        const row = mk('div', 'p-2.5 rounded-lg border border-slate-200');
+                        const head = mk('div', 'flex items-start justify-between gap-2');
+                        head.append(mk('div', 'text-sm font-bold text-slate-900', `${v.lemma || v.word}${v.pos ? '  · ' + v.pos : ''}`));
+                        const del = mk('button', 'text-[11px] text-rose-500 hover:text-rose-700 shrink-0', '삭제');
+                        del.type = 'button';
+                        del.addEventListener('click', () => { list.splice(i, 1); saveJson(VOCAB_KEY, list); openRecordsModal('vocab'); });
+                        head.append(del);
+                        row.append(head, mk('div', 'text-xs text-slate-700 mt-0.5', v.meaning));
+                        if (v.example) row.append(mk('div', 'text-[11px] text-slate-500 mt-1 whitespace-pre-wrap', v.example));
+                        content.append(row);
+                    });
+                } else {
+                    const anns = getAnnotations().sort((a, b) => a.page - b.page || a.ts - b.ts);
+                    if (!anns.length) content.append(mk('div', 'text-xs text-slate-400', '아직 없습니다. 이북 화면이나 원문에서 글을 선택하고 "하이라이트"나 "메모"를 눌러 보세요.'));
+                    else {
+                        const cp = mk('button', 'w-full text-xs font-bold bg-white border border-slate-300 hover:bg-slate-50 rounded-lg py-2', '전체 복사');
+                        cp.type = 'button';
+                        cp.addEventListener('click', () => {
+                            const txt = anns.map(a => `[${a.page}쪽] ${a.text}${a.note ? '\n  메모: ' + a.note : ''}`).join('\n\n');
+                            navigator.clipboard?.writeText(txt).then(() => showToast('복사했어요.', 'success')).catch(() => showToast('복사에 실패했습니다.', 'error'));
+                        });
+                        content.append(cp);
+                    }
+                    anns.forEach(a => {
+                        const row = mk('div', 'p-2.5 rounded-lg border border-slate-200');
+                        const head = mk('div', 'flex items-center justify-between gap-2');
+                        const go = mk('button', 'text-xs font-bold text-indigo-700 hover:underline', `${a.page}쪽으로 이동`);
+                        go.type = 'button';
+                        go.addEventListener('click', () => jumpToPage(a.page));
+                        const del = mk('button', 'text-[11px] text-rose-500 hover:text-rose-700', '삭제');
+                        del.type = 'button';
+                        del.addEventListener('click', () => { setAnnotations(getAnnotations().filter(x => x.id !== a.id)); ebookViewSig = ""; renderEbookBilingual(); openRecordsModal('notes'); });
+                        head.append(go, del);
+                        row.append(head, mk('div', 'text-xs text-slate-800 mt-1 bg-yellow-100 rounded px-1.5 py-1 whitespace-pre-wrap', a.text));
+                        if (a.note) row.append(mk('div', 'text-xs text-slate-600 mt-1 whitespace-pre-wrap', '메모: ' + a.note));
+                        content.append(row);
+                    });
+                }
+            });
+        }
+
+        // ---------- 선택 도구 (뜻 보기 / 하이라이트 / 메모) ----------
+        const VOCAB_KEY = 'ai_translator_vocab';
+        let currentSel = null;
+        let selTimer = null;
+        let dictCurrent = null;
+
+        function getSelectionInfo() {
+            const ta = els.sourceTextArea;
+            if (ta && document.activeElement === ta && ta.selectionEnd > ta.selectionStart) {
+                const text = ta.value.slice(ta.selectionStart, ta.selectionEnd).trim();
+                return { text, ctx: ta.value.slice(Math.max(0, ta.selectionStart - 160), ta.selectionEnd + 160) };
+            }
+            const view = document.getElementById('ebookReadView');
+            const sel = window.getSelection();
+            if (view && !view.classList.contains('hidden') && sel && sel.rangeCount && !sel.isCollapsed && view.contains(sel.anchorNode)) {
+                const par = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
+                return { text: sel.toString().trim(), ctx: (par?.closest('p')?.textContent || sel.toString()).slice(0, 400) };
+            }
+            return null;
+        }
+
+        function updateSelBar() {
+            const bar = document.getElementById('selBar');
+            if (!bar) return;
+            const info = getSelectionInfo();
+            if (!info || !info.text || info.text.length > 600) {
+                selTimer = setTimeout(() => bar.classList.add('hidden'), 400);
+                return;
+            }
+            currentSel = info;
+            const isWord = /^[A-Za-z][A-Za-z'’\- ]{0,59}$/.test(info.text) && info.text.split(/\s+/).length <= 6;
+            document.getElementById('selDictBtn')?.classList.toggle('hidden', !isWord);
+            bar.classList.remove('hidden');
+        }
+
+        async function lookupWord(info) {
+            const card = document.getElementById('dictCard');
+            const body = document.getElementById('dictBody');
+            const saveBtn = document.getElementById('dictSaveBtn');
+            document.getElementById('dictWord').textContent = info.text;
+            document.getElementById('dictPos').textContent = "";
+            body.textContent = "뜻을 찾는 중...";
+            saveBtn.disabled = true;
+            dictCurrent = null;
+            card.classList.remove('hidden');
+            if (!getEffectiveApiKey() && !IS_GEMINI_CANVAS) { body.textContent = "뜻 보기에는 Gemini API 키가 필요합니다."; return; }
+            try {
+                const prompt = `영어 단어/표현 "${info.text}"의 뜻을 한국어로 알려주세요. 아래 문장에서 쓰인 의미를 우선하세요.\n문장: ${info.ctx}\n\nJSON으로만 답하세요. lemma(기본형), pos(품사), meaning(핵심 한국어 뜻, 간단히), contextMeaning(이 문장에서의 뜻·뉘앙스 한 줄), example(영어 예문 1개와 한국어 번역).`;
+                const raw = await callGeminiAPI({
+                    contents: [{ parts: [{ text: prompt }] }],
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: { type: "OBJECT", properties: { lemma: { type: "STRING" }, pos: { type: "STRING" }, meaning: { type: "STRING" }, contextMeaning: { type: "STRING" }, example: { type: "STRING" } }, required: ["meaning"] }
+                    }
+                });
+                const d = JSON.parse(raw);
+                dictCurrent = { word: info.text, lemma: d.lemma || info.text, pos: d.pos || "", meaning: d.meaning || "", contextMeaning: d.contextMeaning || "", example: d.example || "", ctx: info.ctx.slice(0, 200) };
+                document.getElementById('dictWord').textContent = dictCurrent.lemma;
+                document.getElementById('dictPos').textContent = dictCurrent.pos;
+                body.textContent = `${dictCurrent.meaning}${dictCurrent.contextMeaning ? '\n\n이 문장에서: ' + dictCurrent.contextMeaning : ''}${dictCurrent.example ? '\n\n' + dictCurrent.example : ''}`;
+                saveBtn.disabled = false;
+            } catch (e) {
+                body.textContent = `오류: ${e.message}`;
+            }
+        }
+
+        function saveDictWord() {
+            if (!dictCurrent) return;
+            const list = loadJson(VOCAB_KEY, []);
+            const key = (dictCurrent.lemma || dictCurrent.word).toLowerCase();
+            if (!list.some(v => (v.lemma || v.word).toLowerCase() === key)) {
+                list.unshift({ ...dictCurrent, ts: Date.now() });
+                saveJson(VOCAB_KEY, list);
+                showToast('단어장에 저장했어요.', 'success');
+            } else {
+                showToast('이미 단어장에 있는 단어입니다.', 'info');
+            }
+            document.getElementById('dictCard')?.classList.add('hidden');
+        }
+
+        function addAnnotation(text, note) {
+            if (!text) return;
+            const list = getAnnotations();
+            list.push({ id: String(Date.now()) + Math.random().toString(36).slice(2, 6), page: state.currentPage, text, note: note || "", ts: Date.now() });
+            setAnnotations(list);
+            ebookViewSig = "";
+            renderEbookBilingual();
+            window.getSelection()?.removeAllRanges();
+            document.getElementById('selBar')?.classList.add('hidden');
+            showToast(note ? '메모를 저장했어요.' : '하이라이트를 저장했어요. (이북 화면에 표시됩니다)', 'success');
+        }
+
+        let annOpenId = null;
+        function openAnnCard(id) {
+            const a = getAnnotations().find(x => x.id === id);
+            if (!a) return;
+            annOpenId = id;
+            document.getElementById('annText').textContent = a.text;
+            const nEl = document.getElementById('annNote');
+            nEl.textContent = a.note ? `메모: ${a.note}` : '메모 없음';
+            document.getElementById('annCard').classList.remove('hidden');
+        }
+
+        // ---------- 이북 설정 (글자 크기·배경·탭 넘기기) ----------
+        let ebookTheme = safeGetStorage('ai_translator_ebook_theme', 'paper');
+        let ebookTapFlip = safeGetStorage('ai_translator_ebook_tapflip', 'true') !== 'false';
+        function applyEbookTheme() {
+            document.body.classList.remove('ebook-theme-white', 'ebook-theme-dark');
+            if (ebookTheme === 'white') document.body.classList.add('ebook-theme-white');
+            if (ebookTheme === 'dark') document.body.classList.add('ebook-theme-dark');
+            document.querySelectorAll('[data-ebook-theme]').forEach(b => b.classList.toggle('ring-2', b.dataset.ebookTheme === ebookTheme));
+            document.querySelectorAll('[data-ebook-theme]').forEach(b => b.classList.toggle('ring-indigo-500', b.dataset.ebookTheme === ebookTheme));
+            const fl = document.getElementById('ebookFontLabel');
+            if (fl) fl.textContent = editorFontSize;
+        }
+
+        // ---------- 이름·표현 일괄 바꾸기 (곳곳을 직접 선택) ----------
+        let bulkMatches = [];
+
+        function collectBulkMatches(find, skipAttached) {
+            const out = [];
+            if (!find) return out;
+            state.pages.forEach((pg, i) => {
+                if (!pg.translatedText || isPageBusy(i)) return;
+                const t = pg.translatedText;
+                let idx = t.indexOf(find);
+                while (idx >= 0) {
+                    const prev = idx > 0 ? t[idx - 1] : "";
+                    out.push({ page: i, idx, attached: Boolean(skipAttached && /[가-힣A-Za-z0-9]/.test(prev)), cb: null });
+                    idx = t.indexOf(find, idx + find.length);
+                }
+            });
+            return out;
+        }
+
+        function updateBulkSelectedCount() {
+            const out = document.getElementById('bulkReplaceCount');
+            if (!out) return;
+            const picked = bulkMatches.filter(m => m.cb ? m.cb.checked : !m.attached).length;
+            out.textContent = bulkMatches.length ? `총 ${bulkMatches.length}곳 발견 · ${picked}곳 선택됨` : "번역문에서 찾을 말이 없습니다.";
+        }
+
+        function updateBulkCount() {
+            const find = document.getElementById('bulkFindInput')?.value || "";
+            const list = document.getElementById('bulkMatchList');
+            const out = document.getElementById('bulkReplaceCount');
+            if (!list || !out) return;
+            list.innerHTML = "";
+            bulkMatches = [];
+            if (!find) {
+                list.classList.add('hidden');
+                out.textContent = "찾을 말을 입력하면 발견된 곳을 목록으로 보여드려요.";
+                return;
+            }
+            const skip = Boolean(document.getElementById('bulkSkipAttached')?.checked);
+            bulkMatches = collectBulkMatches(find, skip);
+            bulkMatches.slice(0, 300).forEach(m => {
+                const t = state.pages[m.page].translatedText;
+                const row = document.createElement('label');
+                row.className = "flex items-start gap-2 text-[11px] text-slate-600 leading-relaxed cursor-pointer p-1 rounded hover:bg-slate-50";
+                const cb = document.createElement('input');
+                cb.type = "checkbox";
+                cb.className = "mt-0.5 rounded shrink-0";
+                cb.checked = !m.attached;
+                cb.addEventListener('change', updateBulkSelectedCount);
+                m.cb = cb;
+                const span = document.createElement('span');
+                span.append(
+                    Object.assign(document.createElement('b'), { className: "text-indigo-700 mr-1", textContent: `${m.page + 1}쪽` }),
+                    document.createTextNode((m.idx > 12 ? '…' : '') + t.slice(Math.max(0, m.idx - 12), m.idx)),
+                    Object.assign(document.createElement('mark'), { className: "bg-yellow-200", textContent: find }),
+                    document.createTextNode(t.slice(m.idx + find.length, m.idx + find.length + 12) + (m.idx + find.length + 12 < t.length ? '…' : ''))
+                );
+                row.append(cb, span);
+                list.appendChild(row);
+            });
+            list.classList.toggle('hidden', !bulkMatches.length);
+            if (bulkMatches.length > 300) {
+                const note = document.createElement('div');
+                note.className = "text-[11px] text-slate-400 p-1";
+                note.textContent = "목록에는 처음 300곳만 표시합니다. 나머지는 기본 규칙(체크 옵션)대로 적용돼요.";
+                list.appendChild(note);
+            }
+            updateBulkSelectedCount();
+        }
+
+        function applyBulkReplace() {
+            const find = document.getElementById('bulkFindInput')?.value || "";
+            const repl = document.getElementById('bulkReplaceInput')?.value ?? "";
+            if (!find) { showToast('찾을 말을 입력해 주세요.', 'warning'); return; }
+            if (find === repl) { showToast('찾을 말과 바꿀 말이 같습니다.', 'warning'); return; }
+            const picked = bulkMatches.filter(m => m.cb ? m.cb.checked : !m.attached);
+            if (!picked.length) { showToast('바꿀 곳이 선택되지 않았습니다.', 'info'); return; }
+
+            const byPage = new Map();
+            picked.forEach(m => { if (!byPage.has(m.page)) byPage.set(m.page, []); byPage.get(m.page).push(m.idx); });
+            byPage.forEach((idxs, pageIdx) => {
+                const pg = state.pages[pageIdx];
+                let t = pg.translatedText;
+                pg.prevTranslated = t;
+                idxs.sort((x, y) => y - x).forEach(ix => { t = t.slice(0, ix) + repl + t.slice(ix + find.length); });
+                pg.translatedText = t;
+            });
+
+            if (document.getElementById('bulkAddToNotes')?.checked && els.translationNotesInput && repl) {
+                const cur = els.translationNotesInput.value.replace(/\s+$/, "");
+                const line = `표기 통일: "${find}" 대신 "${repl}"로 쓴다.`;
+                els.translationNotesInput.value = (cur ? cur + "\n" : "") + line;
+                els.translationNotesInput.dispatchEvent(new Event('input'));
+            }
+            ebookViewSig = "";
+            renderCurrentPage();
+            scheduleCloudSave();
+            document.getElementById('bulkReplaceModal')?.classList.add('hidden');
+            showToast(`${byPage.size}개 쪽, 총 ${picked.length}곳을 "${repl}"(으)로 바꿨어요. (쪽별 "이전 번역 복원"으로 되돌릴 수 있어요)`, 'success');
         }
 
         // ---------- 이전 번역 복원 ----------
@@ -2732,6 +3795,7 @@ ${p.translatedText}`;
             }
 
             const previousTextBackup = pageObj.translatedText;
+            const translationStartedAt = Date.now();
             pageObj.status = "translating";
             const isViewingThisPage = (pageIndex === state.currentPage - 1);
             const mode = state.engineMode;
@@ -2766,8 +3830,9 @@ ${p.translatedText}`;
                 rafScheduled = false;
                 if (pageIndex !== state.currentPage - 1) return;
                 if (els.targetTextArea) els.targetTextArea.value = latestStreamText;
+                if (state.isEbookFullscreen) renderEbookStreamText(latestStreamText);
                 if (els.targetCharCount) els.targetCharCount.textContent = `${latestStreamText.length.toLocaleString()}자`;
-                if (!isMobileViewport() && els.targetTextArea) {
+                if (!isMobileViewport() && !state.isEbookFullscreen && els.targetTextArea) {
                     els.targetTextArea.scrollTop = els.targetTextArea.scrollHeight;
                 }
             };
@@ -2795,6 +3860,8 @@ ${p.translatedText}`;
                     abortController.signal
                 );
 
+                translationDurations.push((Date.now() - translationStartedAt) / 1000);
+                if (translationDurations.length > 10) translationDurations.shift();
                 if (previousTextBackup.trim() && previousTextBackup.trim() !== translatedResult.trim()) {
                     pageObj.prevTranslated = previousTextBackup;
                 }
@@ -2811,6 +3878,7 @@ ${p.translatedText}`;
 
                 await saveCurrentProjectToCloud();
                 updateRestoreBtn();
+                if (state.isEbookFullscreen && pageIndex === state.currentPage - 1) scrollReaderToTop();
 
                 if (!state.isBatchTranslating) {
                     scheduleNextPagePrefetch();
@@ -3467,7 +4535,7 @@ ${targetSnippet}`;
                 }
             }, { passive: true });
 
-            els.pdfUploadInput?.addEventListener('change', handlePdfUpload);
+            els.pdfUploadInput?.addEventListener('change', handleDocumentUpload);
 
             els.sourceTextArea?.addEventListener('input', (e) => {
                 const idx = state.currentPage - 1;
@@ -3536,6 +4604,131 @@ ${targetSnippet}`;
             document.getElementById('fontLargerBtn')?.addEventListener('click', () => { editorFontSize += 1; safeSetStorage('ai_translator_font_size', String(editorFontSize)); applyViewPrefs(); });
             document.getElementById('darkModeBtn')?.addEventListener('click', () => { darkModeOn = !darkModeOn; safeSetStorage('ai_translator_dark_mode', String(darkModeOn)); applyViewPrefs(); });
             applyViewPrefs();
+
+            document.getElementById('ebookBilingualBtn')?.addEventListener('click', () => {
+                ebookBilingual = !ebookBilingual;
+                safeSetStorage('ai_translator_ebook_bilingual', String(ebookBilingual));
+                ebookViewSig = "";
+                renderEbookBilingual();
+                scrollReaderToTop();
+            });
+            document.querySelectorAll('.bulk-replace-open').forEach(b => b.addEventListener('click', () => {
+                document.getElementById('bulkReplaceModal')?.classList.remove('hidden');
+                updateBulkCount();
+                document.getElementById('bulkFindInput')?.focus();
+            }));
+            document.getElementById('bulkReplaceClose')?.addEventListener('click', () => document.getElementById('bulkReplaceModal')?.classList.add('hidden'));
+            document.getElementById('bulkFindInput')?.addEventListener('input', updateBulkCount);
+            document.getElementById('bulkSkipAttached')?.addEventListener('change', updateBulkCount);
+            document.getElementById('bulkReplaceApply')?.addEventListener('click', applyBulkReplace);
+            document.getElementById('exportPdfBtn')?.addEventListener('click', exportAsPdf);
+            document.getElementById('exportDocxBtn')?.addEventListener('click', exportAsDocx);
+            document.getElementById('exportEpubBtn')?.addEventListener('click', exportAsEpub);
+            document.getElementById('exportHtmlBtn')?.addEventListener('click', exportAsHtml);
+
+            // ----- 진행률 / 통계 / 도구 -----
+            document.getElementById('openSearchBtn')?.addEventListener('click', openSearchModal);
+            document.getElementById('openQaBtn')?.addEventListener('click', openQualityModal);
+            document.getElementById('openRecordsBtn')?.addEventListener('click', () => openRecordsModal('vocab'));
+            document.getElementById('openResetBtn')?.addEventListener('click', openResetModal);
+            const renameBtn = document.getElementById('renameDocBtn');
+            renameBtn?.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); renameProject(state.projectId); });
+            renameBtn?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); renameProject(state.projectId); } });
+            document.getElementById('toolModalClose')?.addEventListener('click', closeToolModal);
+            document.getElementById('toolModal')?.addEventListener('click', (e) => { if (e.target.id === 'toolModal') closeToolModal(); });
+            updateProgressPanel();
+            updateStatsPanel();
+
+            let lastInteract = Date.now(), statKey = "", statSince = 0;
+            ['pointerdown', 'keydown', 'touchstart', 'scroll', 'wheel'].forEach(ev => document.addEventListener(ev, () => { lastInteract = Date.now(); }, { capture: true, passive: true }));
+            setInterval(() => {
+                updateProgressPanel();
+                if (document.visibilityState !== 'visible' || Date.now() - lastInteract > 90000) return;
+                const stats = loadJson('ai_translator_stats', { days: {} });
+                const k = todayKey();
+                const day = stats.days[k] || (stats.days[k] = { pages: [], sec: 0 });
+                day.sec += 5;
+                const pk = `${state.projectId}:${state.currentPage}`;
+                if (pk !== statKey) { statKey = pk; statSince = Date.now(); }
+                else if (Date.now() - statSince >= 8000 && !day.pages.includes(pk)) day.pages.push(pk);
+                saveJson('ai_translator_stats', stats);
+                updateStatsPanel(stats);
+            }, 5000);
+
+            // ----- 선택 도구 -----
+            document.addEventListener('selectionchange', () => { clearTimeout(selTimer); selTimer = setTimeout(updateSelBar, 250); });
+            document.getElementById('selDictBtn')?.addEventListener('click', () => { if (currentSel) lookupWord(currentSel); document.getElementById('selBar')?.classList.add('hidden'); });
+            document.getElementById('selHlBtn')?.addEventListener('click', () => { if (currentSel) addAnnotation(currentSel.text, ""); });
+            document.getElementById('selMemoBtn')?.addEventListener('click', () => {
+                if (!currentSel) return;
+                const note = window.prompt('메모를 입력하세요');
+                if (note === null) return;
+                addAnnotation(currentSel.text, note.trim());
+            });
+            document.getElementById('dictClose')?.addEventListener('click', () => document.getElementById('dictCard')?.classList.add('hidden'));
+            document.getElementById('dictSaveBtn')?.addEventListener('click', saveDictWord);
+            document.getElementById('annClose')?.addEventListener('click', () => document.getElementById('annCard')?.classList.add('hidden'));
+            document.getElementById('annEditBtn')?.addEventListener('click', () => {
+                const list = getAnnotations();
+                const a = list.find(x => x.id === annOpenId);
+                if (!a) return;
+                const note = window.prompt('메모 수정', a.note || "");
+                if (note === null) return;
+                a.note = note.trim();
+                setAnnotations(list);
+                ebookViewSig = "";
+                renderEbookBilingual();
+                openAnnCard(annOpenId);
+            });
+            document.getElementById('annDeleteBtn')?.addEventListener('click', () => {
+                setAnnotations(getAnnotations().filter(x => x.id !== annOpenId));
+                document.getElementById('annCard')?.classList.add('hidden');
+                ebookViewSig = "";
+                renderEbookBilingual();
+            });
+            document.getElementById('ebookReadView')?.addEventListener('click', (e) => {
+                const m = e.target.closest('mark.hl');
+                if (m) { e.stopPropagation(); openAnnCard(m.dataset.id); }
+            });
+
+            // ----- 이북: 설정 / 탭으로 넘기기 / 방향키 / 스크롤 위치 기억 -----
+            document.getElementById('ebookSettingsBtn')?.addEventListener('click', () => document.getElementById('ebookSettingsPanel')?.classList.toggle('hidden'));
+            document.getElementById('ebookFontSmaller')?.addEventListener('click', () => { editorFontSize -= 1; safeSetStorage('ai_translator_font_size', String(editorFontSize)); applyViewPrefs(); applyEbookTheme(); });
+            document.getElementById('ebookFontLarger')?.addEventListener('click', () => { editorFontSize += 1; safeSetStorage('ai_translator_font_size', String(editorFontSize)); applyViewPrefs(); applyEbookTheme(); });
+            document.querySelectorAll('[data-ebook-theme]').forEach(b => b.addEventListener('click', () => { ebookTheme = b.dataset.ebookTheme; safeSetStorage('ai_translator_ebook_theme', ebookTheme); applyEbookTheme(); }));
+            const tapChk = document.getElementById('ebookTapFlipChk');
+            if (tapChk) {
+                tapChk.checked = ebookTapFlip;
+                tapChk.addEventListener('change', () => { ebookTapFlip = tapChk.checked; safeSetStorage('ai_translator_ebook_tapflip', String(ebookTapFlip)); });
+            }
+            applyEbookTheme();
+
+            els.targetScrollContainer?.addEventListener('click', (e) => {
+                if (!state.isEbookFullscreen || !ebookTapFlip) return;
+                if (e.target.closest('mark,button,a,input,textarea')) return;
+                if (window.getSelection()?.toString()) return;
+                document.getElementById('ebookSettingsPanel')?.classList.add('hidden');
+                const x = e.clientX / window.innerWidth;
+                if (x < 0.2 && state.currentPage > 1) navigateToPage(state.currentPage - 1);
+                else if (x > 0.8 && state.currentPage < state.totalPages) navigateToPage(state.currentPage + 1);
+            });
+            document.addEventListener('keydown', (e) => {
+                if (!state.isEbookFullscreen) return;
+                if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+                if (e.key === 'ArrowRight' && state.currentPage < state.totalPages) navigateToPage(state.currentPage + 1);
+                if (e.key === 'ArrowLeft' && state.currentPage > 1) navigateToPage(state.currentPage - 1);
+            });
+            let scrollSaveTimer = null;
+            els.targetScrollContainer?.addEventListener('scroll', () => {
+                clearTimeout(scrollSaveTimer);
+                scrollSaveTimer = setTimeout(() => saveJson(`ai_translator_scroll_${state.projectId}`, { page: state.currentPage, top: els.targetScrollContainer.scrollTop }), 400);
+            });
+            const restoreScroll = () => {
+                const sv = loadJson(`ai_translator_scroll_${state.projectId}`, null);
+                if (sv && sv.page === state.currentPage && els.targetScrollContainer && els.targetScrollContainer.scrollTop < 5) els.targetScrollContainer.scrollTop = sv.top;
+            };
+            setTimeout(restoreScroll, 900);
+            setTimeout(restoreScroll, 2200);
             document.querySelectorAll('.model-choice-card').forEach(card => {
                 card.addEventListener('click', () => {
                     const choice = card.dataset.modelChoice;
