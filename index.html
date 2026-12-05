@@ -66,8 +66,8 @@
             color: #292524;
         }
         .ebook-sheet-bg {
-            background-color: #fbf8f1;
-            background-image: radial-gradient(rgba(120, 113, 108, 0.05) 1px, transparent 0);
+            background-color: #fbf8f1 !important;
+            background-image: radial-gradient(rgba(120, 113, 108, 0.05) 1px, transparent 0) !important;
             background-size: 20px 20px;
         }
         .editor-font-serif {
@@ -110,12 +110,13 @@
         mark.hl { background:#fde68a; color:inherit; border-radius:2px; padding:0 1px; cursor:pointer; }
         mark.hl[data-note="1"] { border-bottom:2px solid #f59e0b; }
         body.ebook-fullscreen-active #targetContentWrapper { height:auto; min-height:100%; }
-        #ebookTopMetaBar { position:sticky; top:0; z-index:15; background:rgba(251,248,241,.94); backdrop-filter:blur(4px); }
-        body.ebook-theme-white .ebook-sheet-bg { background-color:#fff; background-image:none; }
-        body.ebook-theme-white #ebookTopMetaBar { background:rgba(255,255,255,.94); }
+        #ebookTopMetaBar { flex-shrink:0; background:transparent; }
+        .ebook-hdr-btn { display:flex; align-items:center; justify-content:center; width:2.25rem; height:2.25rem; border-radius:9999px; background:rgba(229,229,234,.9); color:#1c1c1e; flex-shrink:0; }
+        .ebook-hdr-btn:hover { background:#d8d8dd; }
+        body.ebook-theme-dark .ebook-hdr-btn { background:rgba(58,58,60,.97); color:#f5f5f4; }
+        body.ebook-theme-white .ebook-sheet-bg { background-color:#fff !important; background-image:none !important; }
         body.ebook-theme-dark { background:#1c1917 !important; }
-        body.ebook-theme-dark .ebook-sheet-bg { background-color:#1c1917; background-image:none; }
-        body.ebook-theme-dark #ebookTopMetaBar { background:rgba(28,25,23,.94); }
+        body.ebook-theme-dark .ebook-sheet-bg { background-color:#1c1917 !important; background-image:none !important; }
         body.ebook-theme-dark #ebookReadView, body.ebook-theme-dark #ebookTopMetaBar span, body.ebook-theme-dark #ebookBookTitleMeta { color:#d6d3d1 !important; }
         body.ebook-theme-dark #ebookReadView .en { color:#a8a29e !important; }
         body.ebook-theme-dark mark.hl { color:#1c1917; }
@@ -125,6 +126,9 @@
             animation: spin 0.8s linear infinite;
         }
     
+        /* ===== 음성 읽기: 지금 읽는 문장 강조 ===== */
+        ::highlight(tts-now) { background-color: rgba(251, 191, 36, .5); color: inherit; }
+        .tts-now-p { background: rgba(251, 191, 36, .22); border-radius: .375rem; }
         /* ===== 이북 읽기 설정(줄 간격·여백) ===== */
         #ebookReadView { padding-left: var(--ebook-px, 0px); padding-right: var(--ebook-px, 0px); }
         #ebookReadView p { line-height: var(--ebook-lh, 1.95) !important; }
@@ -133,12 +137,10 @@
         body { --ebook-fab-b: calc(env(safe-area-inset-bottom, 0px) + 5.5rem); }
         body.ebook-footer-hidden { --ebook-fab-b: calc(env(safe-area-inset-bottom, 0px) + 0.75rem); }
         #ebookFooterOpenBtn:not(.hidden) { display: flex; }
-        #ebookSettingsPanel { bottom: calc(var(--ebook-fab-b) + 4.5rem); }
-        #ebookMenuFab, #ebookMenu, #ebookMenuBackdrop { display: none; }
-        body.ebook-fullscreen-active #ebookMenuFab { display: flex; }
+        #ebookSettingsPanel { top: var(--ebook-pop-top, 4.5rem); bottom: auto; max-height: calc(100vh - var(--ebook-pop-top, 4.5rem) - 1rem); }
+        #ebookMenu, #ebookMenuBackdrop { display: none; }
         #ebookMenuBackdrop.ebook-menu-open { display: block; position: fixed; inset: 0; z-index: 55; background: transparent; }
-        #ebookMenuFab { position: fixed; right: 1rem; bottom: var(--ebook-fab-b); width: 3.5rem; height: 3.5rem; border-radius: 9999px; align-items: center; justify-content: center; background: rgba(229,229,234,.96); color: #1c1c1e; box-shadow: 0 4px 16px rgba(0,0,0,.14); z-index: 54; }
-        #ebookMenu.ebook-menu-open { display: flex; flex-direction: column; gap: .5rem; position: fixed; right: 1rem; bottom: calc(var(--ebook-fab-b) + 4.5rem); width: min(19rem, calc(100vw - 2rem)); max-height: calc(100vh - 10rem); overflow-y: auto; z-index: 56; }
+        #ebookMenu.ebook-menu-open { display: flex; flex-direction: column; gap: .5rem; position: fixed; right: .75rem; top: var(--ebook-pop-top, 4.5rem); width: min(19rem, calc(100vw - 1.5rem)); max-height: calc(100vh - var(--ebook-pop-top, 4.5rem) - 1rem); overflow-y: auto; z-index: 56; }
         .ebook-pill { display: flex; align-items: center; justify-content: space-between; gap: .75rem; width: 100%; padding: .85rem 1.25rem; border-radius: 9999px; background: rgba(229,229,234,.97); color: #1c1c1e; font-size: .875rem; font-weight: 600; text-align: left; box-shadow: 0 2px 10px rgba(0,0,0,.10); transition: background .15s; }
         .ebook-pill:hover { background: #d8d8dd; }
         .ebook-pill:disabled { opacity: .4; }
@@ -150,7 +152,7 @@
         .ebook-icon-btn { display: flex; align-items: center; justify-content: center; height: 3.25rem; border-radius: 9999px; background: rgba(229,229,234,.97); color: #1c1c1e; box-shadow: 0 2px 10px rgba(0,0,0,.10); }
         .ebook-icon-btn:hover { background: #d8d8dd; }
         .ebook-icon-btn:disabled { opacity: .35; }
-        body.ebook-theme-dark #ebookMenuFab, body.ebook-theme-dark .ebook-pill, body.ebook-theme-dark .ebook-icon-btn { background: rgba(58,58,60,.97); color: #f5f5f4; }
+        body.ebook-theme-dark .ebook-pill, body.ebook-theme-dark .ebook-icon-btn { background: rgba(58,58,60,.97); color: #f5f5f4; }
         body.ebook-theme-dark .ebook-pill-primary { background: #636366; color: #fff; }
         body.ebook-theme-dark .ebook-pill-danger { background: #e11d48; }
         body.ebook-theme-dark .ebook-pill:hover, body.ebook-theme-dark .ebook-icon-btn:hover { background: #48484a; }
@@ -584,12 +586,15 @@
                         </div>
                     </div>
 
+                    <div id="ebookTopMetaBar" class="hidden items-center gap-2 shrink-0 px-3 pt-1 pb-2 select-none">
+                        <button type="button" id="exitFullscreenEbookBtn" class="ebook-hdr-btn" title="풀스크린 끄기" aria-label="풀스크린 끄기"><i data-lucide="minimize-2" class="w-4 h-4"></i></button>
+                        <span id="ebookBookTitleMeta" class="flex-1 min-w-0 truncate text-center text-xs font-medium text-stone-400">샘플 원고</span>
+                        <button type="button" id="ebookMenuFab" class="ebook-hdr-btn" aria-label="메뉴" title="메뉴"><i data-lucide="align-justify" class="w-5 h-5"></i></button>
+                        <span id="ebookProgressMeta" class="hidden"></span>
+                    </div>
+
                     <div class="flex-1 overflow-y-auto p-4 sm:p-6 relative min-h-0" id="targetScrollContainer">
                         <div id="targetContentWrapper" class="max-w-2xl mx-auto h-full relative transition-all duration-200">
-                            <div id="ebookTopMetaBar" class="hidden flex-col text-center pb-3 mb-4 select-none">
-                                <span id="ebookBookTitleMeta" class="block w-full truncate text-xs font-medium text-stone-400">샘플 원고</span>
-                                <span id="ebookProgressMeta" class="hidden"></span>
-                            </div>
 
                             <textarea id="targetTextArea" class="w-full h-full min-h-[260px] bg-transparent text-slate-900 text-[16px] sm:text-[17px] leading-[1.85] resize-none focus:outline-none select-text editor-font-serif" placeholder="상단의 '이 페이지 번역하기' 버튼을 누르면 번역문이 출력됩니다.&#10;&#10;번역 후 어색한 문장을 드래그하거나 선택하면 'AI 고쳐 쓰기'로 대체 표현을 추천받을 수 있습니다."></textarea>
 
@@ -610,13 +615,12 @@
 
                     <!-- 전자책 풀스크린 하단 바 -->
                     <div id="ebookReaderFooter" class="hidden relative shrink-0 z-30 border-t border-stone-300/80 bg-[#efe7d4] px-3 pt-3 items-center justify-between gap-1.5 select-none" style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.6rem);">
-                        <button type="button" id="ebookFooterCloseBtn" class="absolute -top-3 left-1/2 -translate-x-1/2 w-12 h-6 rounded-full bg-white border border-stone-300 text-stone-500 shadow-sm flex items-center justify-center" aria-label="하단 메뉴 접기" title="접기"><i data-lucide="chevron-down" class="w-4 h-4"></i></button>
+                        <button type="button" id="ebookFooterCloseBtn" class="absolute -top-3 right-4 w-12 h-6 rounded-full bg-white border border-stone-300 text-stone-500 shadow-sm flex items-center justify-center" aria-label="하단 메뉴 접기" title="접기"><i data-lucide="chevron-down" class="w-4 h-4"></i></button>
                         <button type="button" id="ebookPrevPageBtn" class="flex items-center justify-center w-12 h-11 rounded-xl bg-white hover:bg-stone-100 active:scale-[0.98] disabled:opacity-35 text-stone-900 border border-stone-300 transition shadow-2xs shrink-0" aria-label="이전 쪽"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>
                         <div class="flex items-center justify-center gap-1.5 min-w-0">
                             <button type="button" id="ebookBilingualBtn" class="shrink-0 text-xs font-bold px-3 py-1.5 rounded-full border border-stone-300 bg-white text-stone-700 hover:bg-stone-100 transition" aria-pressed="false">원문</button>
                             <span id="ebookPageIndicator" class="px-0.5 text-xs sm:text-sm text-stone-800 font-bold whitespace-nowrap">1 / 3쪽</span>
                             <button type="button" class="bookmark-toggle shrink-0 w-9 h-9 rounded-lg bg-white border border-stone-300 text-stone-700 flex items-center justify-center" title="책갈피" aria-label="책갈피"><i data-lucide="bookmark" class="w-4 h-4"></i></button>
-                            <button type="button" id="exitFullscreenEbookBtn" class="shrink-0 w-9 h-9 rounded-lg bg-stone-800 hover:bg-stone-900 text-white flex items-center justify-center" title="풀스크린 끄기" aria-label="풀스크린 끄기"><i data-lucide="minimize-2" class="w-4 h-4 text-amber-300"></i></button>
                         </div>
                         <button type="button" id="ebookNextPageBtn" class="flex items-center justify-center w-12 h-11 rounded-xl bg-stone-800 hover:bg-stone-900 active:scale-[0.98] disabled:opacity-35 text-[#fbf8f1] transition shadow-2xs shrink-0" aria-label="다음 쪽"><i data-lucide="chevron-right" class="w-5 h-5"></i></button>
                     </div>
@@ -644,8 +648,7 @@
         <button type="button" id="ebookBatchTranslateBtn" class="ebook-pill" title="전체 번역 (현재 쪽부터 끝까지)"><span>전체 번역 (현재 쪽부터)</span><i data-lucide="fast-forward" class="w-5 h-5"></i></button>
         <button type="button" id="ebookSettingsBtn" class="ebook-pill"><span>테마 및 설정</span><span class="text-base font-black">Aa</span></button>
     </div>
-    <button type="button" id="ebookFooterOpenBtn" class="hidden fixed left-1/2 -translate-x-1/2 z-40 w-14 h-7 rounded-full bg-stone-800 text-amber-300 shadow-lg items-center justify-center" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 0.5rem);" aria-label="하단 메뉴 펴기" title="펴기"><i data-lucide="chevron-up" class="w-4 h-4"></i></button>
-    <button type="button" id="ebookMenuFab" aria-label="메뉴" title="메뉴"><i data-lucide="align-justify" class="w-6 h-6"></i></button>
+    <button type="button" id="ebookFooterOpenBtn" class="hidden fixed right-4 z-40 w-12 h-8 rounded-full bg-stone-800 text-amber-300 shadow-lg items-center justify-center" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem);" aria-label="하단 메뉴 펴기" title="펴기"><i data-lucide="chevron-up" class="w-4 h-4"></i></button>
 
     <!-- 음성 읽기 바 -->
     <div id="ttsBar" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 z-40 bg-stone-900 text-white rounded-full shadow-xl pl-2 pr-1.5 py-1.5 flex items-center gap-1 text-xs font-semibold">
@@ -3137,6 +3140,41 @@
         // ==========================================
         // 6. 핵심 기능 1: 페이지별 번역 실행 & 번역 취소
         // ==========================================
+        // 같은 영어 구절(노랫말·시·반복 문장)이 다른 쪽에서 다르게 번역되지 않도록, 앞서 번역한 짝을 알려줌
+        function buildRepeatSection(idx) {
+            try {
+                const norm = (t) => t.toLowerCase().replace(/[^a-z0-9\s']/g, ' ').replace(/\s+/g, ' ').trim();
+                const wc = (n) => (n ? n.split(' ').length : 0);
+                const paras = (t) => (t || '').split(/\n\s*\n/).map(x => x.trim()).filter(Boolean);
+                const sents = (t) => (t.match(/[^.!?…]+(?:[.!?…]+["'”’)\]]*|$)\s*/g) || [t]).map(x => x.trim()).filter(Boolean);
+                const cand = new Set();
+                paras(state.pages[idx].sourceText).forEach(p => {
+                    const n = norm(p); if (wc(n) >= 6) cand.add(n);
+                    sents(p).forEach(x => { const m = norm(x); if (wc(m) >= 6) cand.add(m); });
+                });
+                if (!cand.size) return '';
+                const found = [], seen = new Set();
+                for (let j = 0; j < idx && found.length < 4; j++) {
+                    const pg = state.pages[j];
+                    if (!(pg.translatedText || '').trim()) continue;
+                    const sp = paras(pg.sourceText), tp = paras(pg.translatedText);
+                    if (!sp.length || sp.length !== tp.length) continue;   // 문단 짝이 확실할 때만
+                    for (let k = 0; k < sp.length && found.length < 4; k++) {
+                        const pn = norm(sp[k]);
+                        if (wc(pn) >= 6 && cand.has(pn) && !seen.has(pn)) { seen.add(pn); found.push({ en: sp[k], ko: tp[k] }); continue; }
+                        const ss = sents(sp[k]), ts = sents(tp[k]);
+                        if (ss.length > 1 && ss.length === ts.length) ss.forEach((x, q) => {
+                            const sn = norm(x);
+                            if (found.length < 4 && wc(sn) >= 6 && cand.has(sn) && !seen.has(sn)) { seen.add(sn); found.push({ en: x, ko: ts[q] }); }
+                        });
+                    }
+                }
+                if (!found.length) return '';
+                const cut = (t) => (t.length > 400 ? t.slice(0, 400) + '…' : t);
+                return '\n[이미 번역한 반복 구절 — 아래 원문이 [번역 대상]에 다시 나오면 반드시 같은 번역을 사용]\n' + found.map(f => `원문: ${cut(f.en)}\n번역: ${cut(f.ko)}`).join('\n') + '\n';
+            } catch (e) { return ''; }
+        }
+
         function buildTranslationPrompt(pageIndex) {
             const currentPageObj = state.pages[pageIndex];
             const prevPageObj = pageIndex > 0 ? state.pages[pageIndex - 1] : null;
@@ -3220,7 +3258,7 @@
 - 페이지 첫 문장이 앞 페이지에서 이어지는 문장이면 이어 읽히게, 마지막 문장이 잘려 있으면 번역 가능한 데까지만 자연스럽게 번역
 - 문단 구분 유지, 코드·수식은 원문 유지
 - 번역문만 출력 (설명·머리말·참고 영역 번역 금지)${carryNote}
-${prevContextSection}${nextContextSection}${styleSection}${notesSection}
+${prevContextSection}${buildRepeatSection(pageIndex)}${nextContextSection}${styleSection}${notesSection}
 [번역 대상]
 ${srcText}`;
         }
@@ -3783,6 +3821,56 @@ ${srcText}`;
             return chunks;
         }
 
+        // ----- 지금 읽는 문장 강조 (이북 화면에서만) -----
+        function locateSpan(values, text) {
+            const full = values.join('');
+            const at = full.indexOf(text);
+            if (at < 0) return null;
+            const end = at + text.length;
+            let pos = 0, s = null, e = null;
+            for (let i = 0; i < values.length; i++) {
+                const len = values[i].length;
+                if (!s && at < pos + len) s = { i, off: at - pos };
+                if (s && end <= pos + len) { e = { i, off: end - pos }; break; }
+                pos += len;
+            }
+            return s && e ? { s, e } : null;
+        }
+        function ttsClearHighlight() {
+            try { if (window.CSS && CSS.highlights) CSS.highlights.delete('tts-now'); } catch (err) { /* 무시 */ }
+            document.querySelectorAll('.tts-now-p').forEach(el => el.classList.remove('tts-now-p'));
+        }
+        function ttsHighlightChunk(text) {
+            try {
+                ttsClearHighlight();
+                if (!text || !state.isEbookFullscreen) return;
+                const view = document.getElementById('ebookReadView');
+                if (!view) return;
+                const paras = Array.from(view.querySelectorAll(tts.lang === 'ko' ? 'p:not(.en)' : 'p.en'));
+                for (const p of paras) {
+                    if (!p.textContent.includes(text)) continue;
+                    const nodes = [];
+                    const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+                    let n;
+                    while ((n = w.nextNode())) nodes.push(n);
+                    const loc = locateSpan(nodes.map(x => x.nodeValue), text);
+                    let target = p;
+                    if (loc && window.CSS && CSS.highlights && typeof Highlight !== 'undefined') {
+                        const r = document.createRange();
+                        r.setStart(nodes[loc.s.i], loc.s.off);
+                        r.setEnd(nodes[loc.e.i], loc.e.off);
+                        CSS.highlights.set('tts-now', new Highlight(r));
+                        target = r.startContainer.parentElement || p;
+                    } else {
+                        p.classList.add('tts-now-p');
+                    }
+                    const rect = target.getBoundingClientRect();
+                    if (rect.top < 80 || rect.bottom > window.innerHeight - 160) target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                    return;
+                }
+            } catch (err) { /* 강조 실패는 읽기에 영향 없음 */ }
+        }
+
         function updateTtsBar() {
             const bar = document.getElementById('ttsBar');
             if (!bar) return;
@@ -3816,6 +3904,8 @@ ${srcText}`;
                 ttsStop();
                 showToast('음성 읽기 중 오류가 발생했어요.', 'error');
             };
+            ttsHighlightChunk(tts.queue[tts.idx]);
+            setTimeout(() => { if (token === tts.token && tts.playing) ttsHighlightChunk(tts.queue[tts.idx]); }, 250);
             speechSynthesis.speak(u);
         }
 
@@ -3838,6 +3928,7 @@ ${srcText}`;
             tts.playing = false;
             tts.paused = false;
             if ('speechSynthesis' in window) speechSynthesis.cancel();
+            ttsClearHighlight();
             updateTtsBar();
         }
 
@@ -3871,6 +3962,42 @@ ${srcText}`;
         }
         function openNoteTemplates() {
             openToolModal('번역 노트 템플릿', body => {
+                // 파일로 저장·불러오기 (시리즈 이름 사전을 다른 기기·다른 책으로 옮길 때)
+                const fileRow = mk('div', 'flex flex-wrap gap-2 pb-2 mb-2 border-b border-slate-100');
+                const fbtn = (label, cls) => { const b = mk('button', `text-xs font-semibold rounded-lg px-3 py-2 border ${cls}`, label); b.type = 'button'; return b; };
+                const saveF = fbtn('지금 노트를 파일로 저장', 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50');
+                saveF.addEventListener('click', () => {
+                    const txt = (els.translationNotesInput?.value || '').trim();
+                    if (!txt) { showToast('저장할 번역 노트가 비어 있습니다.', 'warning'); return; }
+                    const safe = (state.docTitle || '노트').replace(/[\\/:*?"<>|]/g, '_').slice(0, 40);
+                    downloadBlob(new Blob([txt + '\n'], { type: 'text/plain;charset=utf-8' }), `럭키북_번역노트_${safe}.txt`);
+                    showToast('번역 노트를 파일로 저장했어요.', 'success');
+                });
+                const mkLoad = (label, replaceAll) => {
+                    const l = mk('label', 'cursor-pointer text-xs font-semibold rounded-lg px-3 py-2 border bg-white border-indigo-300 text-indigo-700 hover:bg-indigo-50', label);
+                    const inp = document.createElement('input');
+                    inp.type = 'file'; inp.accept = '.txt,.md,text/plain'; inp.className = 'hidden';
+                    inp.addEventListener('change', async () => {
+                        const f = inp.files && inp.files[0];
+                        inp.value = '';
+                        if (!f) return;
+                        const text = (await readTextSmart(f)).trim();
+                        if (!text) { showToast('파일이 비어 있어요.', 'warning'); return; }
+                        if (replaceAll) {
+                            if ((els.translationNotesInput?.value || '').trim() && !window.confirm('현재 번역 노트가 파일 내용으로 바뀝니다. 계속할까요?')) return;
+                            setNotesValue(text);
+                            showToast('파일에서 번역 노트를 불러왔어요.', 'success');
+                        } else {
+                            const n = applyNameLinesToNotes(text);
+                            showToast(n ? `새 항목 ${n}개를 노트 뒤에 추가했어요.` : '새로 추가할 "영어: 한국어" 항목이 없어요.', n ? 'success' : 'info');
+                        }
+                        closeToolModal();
+                    });
+                    l.append(inp);
+                    return l;
+                };
+                fileRow.append(saveF, mkLoad('파일 불러와 바꿔 넣기', true), mkLoad('파일 불러와 뒤에 추가', false));
+                body.append(fileRow);
                 const list = loadJson(TEMPLATE_KEY, []);
                 if (!list.length) body.append(mk('div', 'text-xs text-slate-400', '저장된 템플릿이 없습니다. 번역 노트를 쓰고 "템플릿으로 저장"을 눌러 보세요.'));
                 list.forEach(t => {
@@ -6137,7 +6264,9 @@ ${targetSnippet}`;
                 const panel = document.getElementById('ebookSettingsPanel');
                 if (!fab || !menu || !backdrop) return;
                 const sync = () => backdrop.classList.toggle('ebook-menu-open', menu.classList.contains('ebook-menu-open') || Boolean(panel && !panel.classList.contains('hidden')));
-                const setMenu = (open) => { menu.classList.toggle('ebook-menu-open', open); sync(); if (open && typeof lucide !== 'undefined') lucide.createIcons(); };
+                const place = () => { const r = fab.getBoundingClientRect(); document.documentElement.style.setProperty('--ebook-pop-top', `${Math.round(r.bottom + 8)}px`); };
+                document.getElementById('ebookSettingsBtn')?.addEventListener('click', place);
+                const setMenu = (open) => { if (open) place(); menu.classList.toggle('ebook-menu-open', open); sync(); if (open && typeof lucide !== 'undefined') lucide.createIcons(); };
                 fab.addEventListener('click', () => { const open = !menu.classList.contains('ebook-menu-open'); if (open) panel?.classList.add('hidden'); setMenu(open); });
                 backdrop.addEventListener('click', () => { panel?.classList.add('hidden'); setMenu(false); });
                 const KEEP_OPEN = new Set(['ebookPrevPageBtn', 'ebookNextPageBtn', 'ebookBilingualBtn']);
