@@ -130,12 +130,15 @@
         #ebookReadView p { line-height: var(--ebook-lh, 1.95) !important; }
         #ebookReadView p.en { line-height: calc(var(--ebook-lh, 1.95) * .85) !important; }
         /* ===== 이북: 애플 도서 스타일 하단 메뉴 ===== */
-        #ebookReaderFooter { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+        body { --ebook-fab-b: calc(env(safe-area-inset-bottom, 0px) + 5.5rem); }
+        body.ebook-footer-hidden { --ebook-fab-b: calc(env(safe-area-inset-bottom, 0px) + 0.75rem); }
+        #ebookFooterOpenBtn:not(.hidden) { display: flex; }
+        #ebookSettingsPanel { bottom: calc(var(--ebook-fab-b) + 4.5rem); }
         #ebookMenuFab, #ebookMenu, #ebookMenuBackdrop { display: none; }
         body.ebook-fullscreen-active #ebookMenuFab { display: flex; }
         #ebookMenuBackdrop.ebook-menu-open { display: block; position: fixed; inset: 0; z-index: 55; background: transparent; }
-        #ebookMenuFab { position: fixed; right: 1rem; bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem); width: 3.5rem; height: 3.5rem; border-radius: 9999px; align-items: center; justify-content: center; background: rgba(229,229,234,.96); color: #1c1c1e; box-shadow: 0 4px 16px rgba(0,0,0,.14); z-index: 54; }
-        #ebookMenu.ebook-menu-open { display: flex; flex-direction: column; gap: .5rem; position: fixed; right: 1rem; bottom: calc(env(safe-area-inset-bottom, 0px) + 5.25rem); width: min(19rem, calc(100vw - 2rem)); max-height: calc(100vh - 8rem); overflow-y: auto; z-index: 56; }
+        #ebookMenuFab { position: fixed; right: 1rem; bottom: var(--ebook-fab-b); width: 3.5rem; height: 3.5rem; border-radius: 9999px; align-items: center; justify-content: center; background: rgba(229,229,234,.96); color: #1c1c1e; box-shadow: 0 4px 16px rgba(0,0,0,.14); z-index: 54; }
+        #ebookMenu.ebook-menu-open { display: flex; flex-direction: column; gap: .5rem; position: fixed; right: 1rem; bottom: calc(var(--ebook-fab-b) + 4.5rem); width: min(19rem, calc(100vw - 2rem)); max-height: calc(100vh - 10rem); overflow-y: auto; z-index: 56; }
         .ebook-pill { display: flex; align-items: center; justify-content: space-between; gap: .75rem; width: 100%; padding: .85rem 1.25rem; border-radius: 9999px; background: rgba(229,229,234,.97); color: #1c1c1e; font-size: .875rem; font-weight: 600; text-align: left; box-shadow: 0 2px 10px rgba(0,0,0,.10); transition: background .15s; }
         .ebook-pill:hover { background: #d8d8dd; }
         .ebook-pill:disabled { opacity: .4; }
@@ -606,8 +609,16 @@
                     </div>
 
                     <!-- 전자책 풀스크린 하단 바 -->
-                    <div id="ebookReaderFooter" class="hidden shrink-0 z-30 items-center justify-center h-[4.5rem] select-none">
-                        <span id="ebookPageIndicator" class="text-sm font-medium text-stone-400 whitespace-nowrap">1 / 3쪽</span>
+                    <div id="ebookReaderFooter" class="hidden relative shrink-0 z-30 border-t border-stone-300/80 bg-[#efe7d4] px-3 pt-3 items-center justify-between gap-1.5 select-none" style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.6rem);">
+                        <button type="button" id="ebookFooterCloseBtn" class="absolute -top-3 left-1/2 -translate-x-1/2 w-12 h-6 rounded-full bg-white border border-stone-300 text-stone-500 shadow-sm flex items-center justify-center" aria-label="하단 메뉴 접기" title="접기"><i data-lucide="chevron-down" class="w-4 h-4"></i></button>
+                        <button type="button" id="ebookPrevPageBtn" class="flex items-center justify-center w-12 h-11 rounded-xl bg-white hover:bg-stone-100 active:scale-[0.98] disabled:opacity-35 text-stone-900 border border-stone-300 transition shadow-2xs shrink-0" aria-label="이전 쪽"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>
+                        <div class="flex items-center justify-center gap-1.5 min-w-0">
+                            <button type="button" id="ebookBilingualBtn" class="shrink-0 text-xs font-bold px-3 py-1.5 rounded-full border border-stone-300 bg-white text-stone-700 hover:bg-stone-100 transition" aria-pressed="false">원문</button>
+                            <span id="ebookPageIndicator" class="px-0.5 text-xs sm:text-sm text-stone-800 font-bold whitespace-nowrap">1 / 3쪽</span>
+                            <button type="button" class="bookmark-toggle shrink-0 w-9 h-9 rounded-lg bg-white border border-stone-300 text-stone-700 flex items-center justify-center" title="책갈피" aria-label="책갈피"><i data-lucide="bookmark" class="w-4 h-4"></i></button>
+                            <button type="button" id="exitFullscreenEbookBtn" class="shrink-0 w-9 h-9 rounded-lg bg-stone-800 hover:bg-stone-900 text-white flex items-center justify-center" title="풀스크린 끄기" aria-label="풀스크린 끄기"><i data-lucide="minimize-2" class="w-4 h-4 text-amber-300"></i></button>
+                        </div>
+                        <button type="button" id="ebookNextPageBtn" class="flex items-center justify-center w-12 h-11 rounded-xl bg-stone-800 hover:bg-stone-900 active:scale-[0.98] disabled:opacity-35 text-[#fbf8f1] transition shadow-2xs shrink-0" aria-label="다음 쪽"><i data-lucide="chevron-right" class="w-5 h-5"></i></button>
                     </div>
                 </div>
 
@@ -630,16 +641,10 @@
         <button type="button" id="ebookTranslateActionBtn" class="ebook-pill"><span id="ebookTranslateActionText">번역하기</span><i data-lucide="sparkles" class="w-5 h-5"></i></button>
         <button type="button" id="ebookSearchBtn" class="ebook-pill"><span>책 검색</span><i data-lucide="search" class="w-5 h-5"></i></button>
         <button type="button" id="ebookSpeakSelBtn" class="ebook-pill" title="선택한 문장을 읽어 줘요 (원문이면 영어, 번역문이면 한국어)"><span>선택한 문장 듣기</span><i data-lucide="volume-2" class="w-5 h-5"></i></button>
-        <button type="button" id="ebookBilingualBtn" class="ebook-pill" aria-pressed="false"><span>원문 함께 보기</span><span class="text-xs font-bold">꺼짐</span></button>
         <button type="button" id="ebookBatchTranslateBtn" class="ebook-pill" title="전체 번역 (현재 쪽부터 끝까지)"><span>전체 번역 (현재 쪽부터)</span><i data-lucide="fast-forward" class="w-5 h-5"></i></button>
         <button type="button" id="ebookSettingsBtn" class="ebook-pill"><span>테마 및 설정</span><span class="text-base font-black">Aa</span></button>
-        <div class="ebook-icon-row">
-            <button type="button" id="ebookPrevPageBtn" class="ebook-icon-btn" aria-label="이전 쪽"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>
-            <button type="button" id="ebookNextPageBtn" class="ebook-icon-btn" aria-label="다음 쪽"><i data-lucide="chevron-right" class="w-5 h-5"></i></button>
-            <button type="button" class="bookmark-toggle ebook-icon-btn" title="책갈피" aria-label="책갈피"><i data-lucide="bookmark" class="w-5 h-5"></i></button>
-            <button type="button" id="exitFullscreenEbookBtn" class="ebook-icon-btn" title="풀스크린 끄기" aria-label="풀스크린 끄기"><i data-lucide="minimize-2" class="w-5 h-5"></i></button>
-        </div>
     </div>
+    <button type="button" id="ebookFooterOpenBtn" class="hidden fixed left-1/2 -translate-x-1/2 z-40 w-14 h-7 rounded-full bg-stone-800 text-amber-300 shadow-lg items-center justify-center" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 0.5rem);" aria-label="하단 메뉴 펴기" title="펴기"><i data-lucide="chevron-up" class="w-4 h-4"></i></button>
     <button type="button" id="ebookMenuFab" aria-label="메뉴" title="메뉴"><i data-lucide="align-justify" class="w-6 h-6"></i></button>
 
     <!-- 음성 읽기 바 -->
@@ -682,7 +687,7 @@
     </div>
 
     <!-- 이북 설정 패널 -->
-    <div id="ebookSettingsPanel" class="hidden fixed right-4 w-[min(19rem,calc(100vw-2rem))] max-h-[65vh] overflow-y-auto bg-white border border-stone-300 rounded-2xl shadow-xl z-[56] p-3 space-y-3" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 5.25rem);">
+    <div id="ebookSettingsPanel" class="hidden fixed right-4 w-[min(19rem,calc(100vw-2rem))] max-h-[65vh] overflow-y-auto bg-white border border-stone-300 rounded-2xl shadow-xl z-[56] p-3 space-y-3">
         <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-bold text-stone-700">글자 크기</span>
             <div class="flex items-center gap-2">
@@ -3334,8 +3339,10 @@ ${srcText}`;
             const btn = document.getElementById('ebookBilingualBtn');
             if (!view || !ta) return;
             if (btn) {
-                btn.innerHTML = `<span>원문 함께 보기</span><span class="text-xs font-bold">${ebookBilingual ? '켜짐' : '꺼짐'}</span>`;
+                btn.textContent = '원문';
                 btn.setAttribute('aria-pressed', ebookBilingual ? 'true' : 'false');
+                btn.classList.toggle('bg-amber-100', ebookBilingual);
+                btn.classList.toggle('border-amber-300', ebookBilingual);
             }
             const on = Boolean(state.isEbookFullscreen);
             view.classList.toggle('hidden', !on);
@@ -4241,11 +4248,12 @@ ${srcText}`;
         }
 
         // ---------- 이북 설정 (글자 크기·배경·탭 넘기기) ----------
-        let ebookFooterCollapsed = false; // 하단 메뉴는 이제 버튼 하나라 접지 않아요
+        let ebookFooterCollapsed = safeGetStorage('ai_translator_ebook_footer_collapsed', 'false') === 'true';
         function applyEbookFooterCollapse() {
             const collapsed = Boolean(state.isEbookFullscreen && ebookFooterCollapsed);
             els.ebookReaderFooter?.classList.toggle('ebook-footer-collapsed', collapsed);
             document.getElementById('ebookFooterOpenBtn')?.classList.toggle('hidden', !collapsed);
+            document.body.classList.toggle('ebook-footer-hidden', collapsed);
         }
         let ebookTheme = safeGetStorage('ai_translator_ebook_theme', 'paper');
         let ebookTapFlip = safeGetStorage('ai_translator_ebook_tapflip', 'true') !== 'false';
