@@ -136,8 +136,7 @@
         /* ===== 이북: 애플 도서 스타일 하단 메뉴 ===== */
         body { --ebook-fab-b: calc(env(safe-area-inset-bottom, 0px) + 5.5rem); }
         body.ebook-footer-hidden { --ebook-fab-b: calc(env(safe-area-inset-bottom, 0px) + 0.75rem); }
-        #ebookFooterOpenBtn:not(.hidden) { display: flex; }
-        #ebookFooterOpenBtn { background: rgba(41, 37, 36, .45) !important; color: rgba(255, 255, 255, .92) !important; box-shadow: none !important; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+        #ebookReaderFooter { background: transparent !important; border: 0 !important; box-shadow: none !important; }
         #ebookSettingsPanel { top: var(--ebook-pop-top, 4.5rem); bottom: auto; max-height: calc(100vh - var(--ebook-pop-top, 4.5rem) - 1rem); }
         #ebookMenu, #ebookMenuBackdrop { display: none; }
         #ebookMenuBackdrop.ebook-menu-open { display: block; position: fixed; inset: 0; z-index: 55; background: transparent; }
@@ -357,6 +356,10 @@
                         <input id="autoLearnNamesChk" type="checkbox" class="mt-0.5 rounded" checked>
                         <span>새 이름 자동 기억 — 번역할 때마다 처음 나온 인물·지명의 한국어 표기를 위 노트에 자동으로 적어 두고, 이후 쪽에서 그대로 쓰게 해요 (이름이 나온 쪽마다 요청이 한 번 더 들어가요)</span>
                     </label>
+                    <label class="mt-2 flex items-start gap-2 text-[11px] text-slate-600 leading-snug cursor-pointer">
+                        <input id="parenGlossChk" type="checkbox" class="mt-0.5 rounded" checked>
+                        <span>낯선 용어 영어 병기 — 인물·지명은 빼고, 번역하기 어려운 낯선 용어만 책에서 처음 한 번 괄호로 영어를 적어요 (끄면 영어 병기를 하지 않아요)</span>
+                    </label>
                     <div class="mt-2 flex gap-2">
                         <button type="button" id="saveNoteTemplateBtn" class="flex-1 text-[11px] font-semibold bg-white hover:bg-amber-50 text-amber-800 border border-amber-300 rounded-lg py-1.5 transition">템플릿으로 저장</button>
                         <button type="button" id="openNoteTemplatesBtn" class="flex-1 text-[11px] font-semibold bg-white hover:bg-amber-50 text-amber-800 border border-amber-300 rounded-lg py-1.5 transition">템플릿 불러오기</button>
@@ -442,6 +445,10 @@
                         <button type="button" id="openMapBtn" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition text-left">
                             <span class="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center shrink-0"><i data-lucide="layout-grid" class="w-4 h-4"></i></span>
                             <span class="min-w-0"><span class="block text-xs font-bold">번역 현황판</span><span class="block text-[11px] text-slate-500 truncate">쪽별 번역 상태 한눈에 보기</span></span>
+                        </button>
+                        <button type="button" id="openNameCheckBtn" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition text-left">
+                            <span class="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center shrink-0"><i data-lucide="users" class="w-4 h-4"></i></span>
+                            <span class="min-w-0"><span class="block text-xs font-bold">이름 표기 점검</span><span class="block text-[11px] text-slate-500 truncate">같은 이름이 다르게 번역된 곳 찾기</span></span>
                         </button>
                         <button type="button" id="openTtsBtn" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition text-left">
                             <span class="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center shrink-0"><i data-lucide="volume-2" class="w-4 h-4"></i></span>
@@ -619,15 +626,10 @@
                     </div>
 
                     <!-- 전자책 풀스크린 하단 바 -->
-                    <div id="ebookReaderFooter" class="hidden relative shrink-0 z-30 border-t border-stone-300/80 bg-[#efe7d4] px-3 pt-3 items-center justify-between gap-1.5 select-none" style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.6rem);">
-                        <button type="button" id="ebookFooterCloseBtn" class="absolute -top-3 right-4 w-12 h-6 rounded-full bg-white border border-stone-300 text-stone-500 shadow-sm flex items-center justify-center" aria-label="하단 메뉴 접기" title="접기"><i data-lucide="chevron-down" class="w-4 h-4"></i></button>
-                        <button type="button" id="ebookPrevPageBtn" class="flex items-center justify-center w-12 h-11 rounded-xl bg-white hover:bg-stone-100 active:scale-[0.98] disabled:opacity-35 text-stone-900 border border-stone-300 transition shadow-2xs shrink-0" aria-label="이전 쪽"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>
-                        <div class="flex items-center justify-center gap-1.5 min-w-0">
-                            <button type="button" id="ebookBilingualBtn" class="shrink-0 text-xs font-bold px-3 py-1.5 rounded-full border border-stone-300 bg-white text-stone-700 hover:bg-stone-100 transition" aria-pressed="false">원문</button>
-                            <span id="ebookPageIndicator" class="px-0.5 text-xs sm:text-sm text-stone-800 font-bold whitespace-nowrap">1 / 3쪽</span>
-                            <button type="button" class="bookmark-toggle shrink-0 w-9 h-9 rounded-lg bg-white border border-stone-300 text-stone-700 flex items-center justify-center" title="책갈피" aria-label="책갈피"><i data-lucide="bookmark" class="w-4 h-4"></i></button>
-                        </div>
-                        <button type="button" id="ebookNextPageBtn" class="flex items-center justify-center w-12 h-11 rounded-xl bg-stone-800 hover:bg-stone-900 active:scale-[0.98] disabled:opacity-35 text-[#fbf8f1] transition shadow-2xs shrink-0" aria-label="다음 쪽"><i data-lucide="chevron-right" class="w-5 h-5"></i></button>
+                    <div id="ebookReaderFooter" class="hidden shrink-0 z-30 items-center justify-center h-12 select-none" style="padding-bottom: env(safe-area-inset-bottom, 0px);">
+                        <span id="ebookPageIndicator" class="text-sm font-medium text-stone-400 whitespace-nowrap">1 / 3</span>
+                        <button type="button" id="ebookPrevPageBtn" class="hidden" aria-label="이전 쪽"></button>
+                        <button type="button" id="ebookNextPageBtn" class="hidden" aria-label="다음 쪽"></button>
                     </div>
                 </div>
 
@@ -649,11 +651,12 @@
         <button type="button" id="ebookTocBtn" class="ebook-pill ebook-pill-primary"><span id="ebookTocLabel">목차 · 0%</span><i data-lucide="list" class="w-5 h-5"></i></button>
         <button type="button" id="ebookTranslateActionBtn" class="ebook-pill"><span id="ebookTranslateActionText">번역하기</span><i data-lucide="sparkles" class="w-5 h-5"></i></button>
         <button type="button" id="ebookSearchBtn" class="ebook-pill"><span>책 검색</span><i data-lucide="search" class="w-5 h-5"></i></button>
+        <button type="button" id="ebookBilingualBtn" class="ebook-pill" aria-pressed="false"><span>원문 함께 보기</span><span class="text-xs font-bold">꺼짐</span></button>
+        <button type="button" class="bookmark-toggle ebook-pill" title="책갈피"><span>책갈피</span><i data-lucide="bookmark" class="w-5 h-5"></i></button>
         <button type="button" id="ebookSpeakSelBtn" class="ebook-pill" title="선택한 문장을 읽어 줘요 (원문이면 영어, 번역문이면 한국어)"><span>선택한 문장 듣기</span><i data-lucide="volume-2" class="w-5 h-5"></i></button>
         <button type="button" id="ebookBatchTranslateBtn" class="ebook-pill" title="전체 번역 (현재 쪽부터 끝까지)"><span>전체 번역 (현재 쪽부터)</span><i data-lucide="fast-forward" class="w-5 h-5"></i></button>
         <button type="button" id="ebookSettingsBtn" class="ebook-pill"><span>테마 및 설정</span><span class="text-base font-black">Aa</span></button>
     </div>
-    <button type="button" id="ebookFooterOpenBtn" class="hidden fixed right-4 z-40 w-12 h-8 rounded-full bg-stone-800 text-amber-300 shadow-lg items-center justify-center" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem);" aria-label="하단 메뉴 펴기" title="펴기"><i data-lucide="chevron-up" class="w-4 h-4"></i></button>
 
     <!-- 음성 읽기 바 -->
     <div id="ttsBar" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 z-40 bg-stone-900 text-white rounded-full shadow-xl pl-2 pr-1.5 py-1.5 flex items-center gap-1 text-xs font-semibold">
@@ -2371,31 +2374,38 @@
             });
             return m;
         }
-        // 이미 병기된 용어의 괄호는 지우고, 새 용어는 처음 한 번만 남김 (seen은 갱신됨)
-        function limitEnglishParens(text, src, seen) {
+        function parenGlossEnabled() {
+            const c = document.getElementById('parenGlossChk');
+            return c ? Boolean(c.checked) : safeGetStorage('ai_translator_paren_gloss', 'true') !== 'false';
+        }
+        // 병기 규칙: 이름처럼 보이는 대문자 시작은 지우고, 앞서 병기한 용어는 지우고, 새 용어는 처음 한 번만(한 쪽 최대 cap개) 남김
+        function limitEnglishParens(text, src, seen, opts) {
+            const mode = (opts && opts.mode) || 'on';
+            const cap = (opts && opts.cap) || 2;
+            let kept = 0;
             return (text || '').replace(EN_PAREN_RE, (all, ch, inner) => {
                 if ((src || '').includes('(' + inner + ')')) return all;
+                if (mode === 'off') return ch;
+                if (/^[A-Z]/.test(inner.trim())) return ch;
                 const k = parenKey(inner);
-                if (seen.has(k)) return ch;
+                if (seen.has(k) || kept >= cap) return ch;
+                kept++;
                 seen.set(k, inner);
                 return all;
             });
         }
-        // 책 전체를 쪽 순서대로 훑으며 첫 병기만 남김
-        function dedupeParensAcrossBook(pages, apply) {
+        // 책 전체를 쪽 순서대로 훑으며 같은 규칙으로 정리
+        function dedupeParensAcrossBook(pages, apply, mode) {
             const seen = new Map(); let removed = 0; const idxs = [];
             pages.forEach((pg, i) => {
                 const before = pg.translatedText || '';
                 if (!before) return;
-                let c = 0;
-                const after = before.replace(EN_PAREN_RE, (all, ch, inner) => {
-                    if ((pg.sourceText || '').includes('(' + inner + ')')) return all;
-                    const k = parenKey(inner);
-                    if (seen.has(k)) { c++; return ch; }
-                    seen.set(k, inner);
-                    return all;
-                });
-                if (c) { removed += c; idxs.push(i); if (apply) { pg.prevTranslated = before; pg.translatedText = after; } }
+                const after = limitEnglishParens(before, pg.sourceText || '', seen, { mode: mode || 'on', cap: 2 });
+                if (after !== before) {
+                    idxs.push(i);
+                    removed += (before.match(EN_PAREN_RE) || []).length - (after.match(EN_PAREN_RE) || []).length;
+                    if (apply) { pg.prevTranslated = before; pg.translatedText = after; }
+                }
             });
             return { removed, idxs };
         }
@@ -2425,6 +2435,14 @@
             const c = document.getElementById('autoLearnNamesChk');
             return c ? Boolean(c.checked) : safeGetStorage('ai_translator_auto_learn_names', 'true') !== 'false';
         }
+        (function initLearnPrefs() {
+            [['autoLearnNamesChk', 'ai_translator_auto_learn_names'], ['parenGlossChk', 'ai_translator_paren_gloss']].forEach(([id, key]) => {
+                const c = document.getElementById(id);
+                if (!c) return;
+                c.checked = safeGetStorage(key, 'true') !== 'false';
+                c.addEventListener('change', () => safeSetStorage(key, String(c.checked)));
+            });
+        })();
         function newNameCandidates(src, glossary) {
             const re = /\b[A-Z][a-z]{1,}(?:[ ][A-Z][a-z]{1,}){0,2}\b/g;
             const counts = new Map();
@@ -2510,10 +2528,10 @@ ${tr}`;
                 const pg = state.pages[pageIndex];
                 if (!pg || !text) return text;
                 const src = pg.sourceText || '';
-                let out = limitEnglishParens(text, src, collectParenTerms(state.pages.slice(0, pageIndex)));
+                let out = text;
                 try { await learnNamesFromPage(src, out, signal); } catch (e) { /* 이름 기억 실패는 번역 결과를 해치지 않음 */ }
                 try { out = await enforceGlossary(src, out, signal); } catch (e) { /* 이름 점검 실패는 번역 결과를 해치지 않음 */ }
-                return limitEnglishParens(out, src, collectParenTerms(state.pages.slice(0, pageIndex)));
+                return limitEnglishParens(out, src, collectParenTerms(state.pages.slice(0, pageIndex)), { mode: parenGlossEnabled() ? 'on' : 'off', cap: 2 });
             } catch (e) { return text; }
         }
         async function executeSmartTranslation(pageIndex, onChunk, abortSignal) {
@@ -3132,7 +3150,7 @@ ${tr}`;
             const isTranslating = isPageBusy(state.currentPage - 1);
             const hasTranslation = Boolean(pageObj && pageObj.translatedText && pageObj.translatedText.trim().length > 0);
 
-            els.ebookPageIndicator.textContent = `${state.currentPage} / ${state.totalPages}쪽`;
+            els.ebookPageIndicator.textContent = `${state.currentPage} / ${state.totalPages}`;
             updateTocLabel();
             if (els.ebookBookTitleMeta) els.ebookBookTitleMeta.textContent = state.docTitle || '원고';
             if (els.ebookProgressMeta) els.ebookProgressMeta.textContent = `${state.currentPage} / ${state.totalPages}쪽 · 번역 ${state.pages.filter(pp => pp.translatedText && pp.translatedText.trim()).length}`;
@@ -3369,7 +3387,7 @@ ${tr}`;
 
             let prevContextSection = "";
             if (prevPageObj && prevPageObj.translatedText.trim()) {
-                const last400 = prevPageObj.translatedText.trim().slice(-400);
+                const last400 = prevPageObj.translatedText.trim().slice(-700);
                 prevContextSection = `\n[참고: 직전 페이지 번역문의 끝부분 — 문체와 용어를 맞추기 위한 것, 다시 번역하지 말 것]\n${last400}\n`;
             }
 
@@ -3431,7 +3449,11 @@ ${tr}`;
             let notesSection = "";
             let termsSection = "";
             let parenSection = "";
-            {
+            const parenOn = parenGlossEnabled();
+            const parenRule = parenOn
+                ? '영어 원문 괄호 병기는 인물·지명·조직 이름에는 절대 쓰지 말고 (예: "클로드(Claude)", "캐피톨(Capitol)" 금지), 번역하기 어려운 낯선 일반 용어·고유 개념어에 한해 책 전체에서 처음 한 번만 소문자 원어로 병기할 것 (예: 흉내지빠귀(mockingjay)). 두 번째부터는 괄호 없이 한국어만 쓰고, [이미 영어를 병기한 용어]에 있는 것은 괄호 금지. 한 쪽에 병기는 최대 2개'
+                : '영어 원문을 괄호로 병기하지 말 것 (예: "클로드(Claude)" 금지 → "클로드")';
+            if (parenOn) {
                 const annotated = collectParenTerms(state.pages.slice(0, pageIndex));
                 const already = [...annotated.values()].filter(t => termInText(srcText, t)).slice(0, 30);
                 if (already.length) parenSection = `\n[이미 영어를 병기한 용어 — 이 쪽에서는 괄호 없이 한국어 표기만 쓸 것]\n${already.join(', ')}\n`;
@@ -3451,7 +3473,7 @@ ${tr}`;
 - ${registerRule}
 - 두 인물 사이의 존댓말/반말은 원문에서 관계가 바뀌는 장면이 없는 한 쪽이 바뀌어도 그대로 유지 (앞 페이지 번역문 끝부분의 말투를 이어받을 것)
 - 같은 용어·고유명사는 항상 같은 표기
-- 낯선 인물·지명·전문용어는 한국어 표기 뒤에 영어 원문을 괄호로 병기하되, 책 전체에서 처음 나올 때 딱 한 번만 병기 (예: 캐피톨(Capitol)). 두 번째부터는 괄호 없이 한국어 표기만 쓰고, [이미 영어를 병기한 용어]에 있는 것은 이 쪽에서 괄호 금지. 흔히 아는 이름·단어는 병기하지 않아도 됨
+- ${parenRule}
 - PDF 추출 때문에 생긴 어색한 줄바꿈, 하이픈 분리 단어, 쪽번호·머리글·바닥글은 정리
 - 페이지 첫 문장이 앞 페이지에서 이어지는 문장이면 이어 읽히게, 마지막 문장이 잘려 있으면 번역 가능한 데까지만 자연스럽게 번역
 - 문단 구분 유지, 코드·수식은 원문 유지
@@ -3575,10 +3597,8 @@ ${srcText}`;
             const btn = document.getElementById('ebookBilingualBtn');
             if (!view || !ta) return;
             if (btn) {
-                btn.textContent = '원문';
+                btn.innerHTML = `<span>원문 함께 보기</span><span class="text-xs font-bold">${ebookBilingual ? '켜짐' : '꺼짐'}</span>`;
                 btn.setAttribute('aria-pressed', ebookBilingual ? 'true' : 'false');
-                btn.classList.toggle('bg-amber-100', ebookBilingual);
-                btn.classList.toggle('border-amber-300', ebookBilingual);
             }
             const on = Boolean(state.isEbookFullscreen);
             view.classList.toggle('hidden', !on);
@@ -4573,7 +4593,7 @@ ${srcText}`;
         }
 
         // ---------- 이북 설정 (글자 크기·배경·탭 넘기기) ----------
-        let ebookFooterCollapsed = safeGetStorage('ai_translator_ebook_footer_collapsed', 'false') === 'true';
+        let ebookFooterCollapsed = false; // 아래 바는 쪽 숫자만 남았으므로 접지 않음
         function applyEbookFooterCollapse() {
             const collapsed = Boolean(state.isEbookFullscreen && ebookFooterCollapsed);
             els.ebookReaderFooter?.classList.toggle('ebook-footer-collapsed', collapsed);
@@ -5428,7 +5448,6 @@ ${p.translatedText}`;
 
             if (completedCount > 0) {
                 showToast(`총 ${completedCount}개 페이지 번역이 완료되었습니다.`, 'success');
-                setTimeout(maybeRemindBackup, 2500);
             }
         }
 
@@ -5531,31 +5550,164 @@ ${p.translatedText}`;
         function maybeRemindBackup() {
             try {
                 if (!state.projectId || document.getElementById('backupToast')) return;
+                if (safeGetStorage('ai_translator_backup_off', '') === '1') return;
                 const translated = state.pages.filter(p => (p.translatedText || '').trim()).length;
-                if (translated < 10) return;
+                if (translated < 30) return;
                 const now = Date.now();
                 const last = Number(safeGetStorage(`ai_translator_last_backup_${state.projectId}`, 0)) || 0;
                 const snooze = Number(safeGetStorage('ai_translator_backup_snooze', 0)) || 0;
-                if (now - last < 7 * 86400000 || now < snooze) return;
+                if (now - last < 21 * 86400000 || now < snooze) return;
+                // 알림을 띄운 것만으로도 2주 동안은 다시 띄우지 않음
+                safeSetStorage('ai_translator_backup_snooze', String(now + 14 * 86400000));
                 const el = document.createElement('div');
                 el.id = 'backupToast';
-                el.className = 'fixed left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[28rem] bottom-28 z-[60] bg-stone-900 text-white text-xs rounded-2xl shadow-xl p-3';
+                el.className = 'fixed left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[28rem] bottom-8 z-[60] bg-stone-900 text-white text-xs rounded-2xl shadow-xl p-3';
                 const msg = document.createElement('div');
                 msg.className = 'leading-relaxed';
                 msg.textContent = `번역한 ${translated}쪽을 백업해 두세요. 브라우저 저장소가 지워지면 되돌릴 수 없어요.`;
                 const row = document.createElement('div');
                 row.className = 'flex justify-end gap-2 mt-2';
-                const later = document.createElement('button');
-                later.type = 'button'; later.className = 'px-3 py-1.5 rounded-lg text-stone-300 hover:bg-stone-700 font-semibold'; later.textContent = '나중에';
-                later.addEventListener('click', () => { safeSetStorage('ai_translator_backup_snooze', String(Date.now() + 86400000)); el.remove(); });
-                const go = document.createElement('button');
-                go.type = 'button'; go.className = 'px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-stone-900 font-bold'; go.textContent = '백업 저장';
-                go.addEventListener('click', () => { exportProjectBackupJson(); el.remove(); });
-                row.append(later, go); el.append(msg, row);
+                const mkB = (label, cls, fn) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'px-3 py-1.5 rounded-lg font-semibold ' + cls; x.textContent = label; x.addEventListener('click', () => { fn(); el.remove(); }); return x; };
+                row.append(
+                    mkB('다시 보지 않기', 'text-stone-400 hover:bg-stone-700', () => safeSetStorage('ai_translator_backup_off', '1')),
+                    mkB('닫기', 'text-stone-300 hover:bg-stone-700', () => {}),
+                    mkB('백업 저장', 'bg-amber-400 hover:bg-amber-300 text-stone-900 font-bold', () => exportProjectBackupJson())
+                );
+                el.append(msg, row);
                 document.body.appendChild(el);
             } catch (e) { /* 알림 실패는 무시 */ }
         }
         setTimeout(maybeRemindBackup, 6000);
+
+        // ===== 이름 표기 점검: 같은 영어 이름이 다른 한글 표기로 번역된 곳 찾기 =====
+        const KO_PARTICLES = ['에게서', '에게는', '한테서', '으로서', '으로써', '으로는', '이라고', '이라는', '에서는', '까지는', '처럼', '보다', '에게', '한테', '께서', '으로', '에서', '부터', '까지', '이다', '이', '가', '은', '는', '을', '를', '의', '도', '만', '과', '와', '로', '에', '야', '아', '여'];
+        function koStem(tok) {
+            for (const pt of KO_PARTICLES) if (tok.length > pt.length + 1 && tok.endsWith(pt)) return tok.slice(0, -pt.length);
+            return tok;
+        }
+        function toJamo(str) {
+            let out = '';
+            for (const ch of str) {
+                const c = ch.charCodeAt(0);
+                if (c >= 0xAC00 && c <= 0xD7A3) {
+                    const n = c - 0xAC00;
+                    out += String.fromCharCode(0x1100 + Math.floor(n / 588)) + String.fromCharCode(0x1161 + Math.floor((n % 588) / 28)) + (n % 28 ? String.fromCharCode(0x11A7 + (n % 28)) : '');
+                } else out += ch;
+            }
+            return out;
+        }
+        function levenshtein(a, b) {
+            const dp = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+            for (let j = 1; j <= b.length; j++) dp[0][j] = j;
+            for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+                dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+            return dp[a.length][b.length];
+        }
+        function similarKo(a, b) {
+            if (a === b) return false;
+            const ja = toJamo(a), jb = toJamo(b);
+            const d = levenshtein(ja, jb);
+            return d <= 3 && d <= Math.ceil(Math.max(ja.length, jb.length) * 0.34);
+        }
+
+        // 원문 문단과 번역문 문단이 1:1로 대응되는 쪽에서, 영어 이름이 나온 문단의 한글 낱말을 모아 비슷한 표기끼리 묶음
+        function findNameVariants(pages) {
+            const names = collectNameCandidates(pages, 150).map(c => c.name);
+            const paras = (t) => (t || '').split(/\n\s*\n/).map(x => x.trim()).filter(Boolean);
+            const stemsOf = (t) => {
+                const m = new Map();
+                (t.match(/[가-힣]{2,12}/g) || []).forEach(tok => { const st = koStem(tok); if (st.length >= 3) m.set(st, (m.get(st) || 0) + 1); });
+                return m;
+            };
+            const pairs = [], total = new Map();
+            pages.forEach((pg, i) => {
+                const sp = paras(pg.sourceText), tp = paras(pg.translatedText);
+                if (!sp.length || sp.length !== tp.length) return;
+                sp.forEach((p, k) => {
+                    const st = stemsOf(tp[k]);
+                    st.forEach((c, w) => total.set(w, (total.get(w) || 0) + 1));
+                    pairs.push({ page: i + 1, en: p, st });
+                });
+            });
+            const result = [], seenKeys = new Set();
+            names.forEach(name => {
+                const P = pairs.filter(x => termInText(x.en, name));
+                if (P.length < 3) return;
+                const cnt = new Map(), pagesOf = new Map();
+                P.forEach(x => x.st.forEach((c, w) => {
+                    cnt.set(w, (cnt.get(w) || 0) + 1);
+                    if (!pagesOf.has(w)) pagesOf.set(w, new Set());
+                    pagesOf.get(w).add(x.page);
+                }));
+                // 동사·형용사 활용형(…다/…요/…고 등)은 이름이 아니므로 제외하고, 거의 모든 문단에 나오는 낱말도 제외
+                const assoc = [...cnt.entries()].filter(([w, c]) => c >= 2 && c / (total.get(w) || c) >= 0.5 && !/[다요고며면서니네죠까게든던]$/.test(w) && (total.get(w) || 0) <= pairs.length * 0.9)
+                    .map(([w, c]) => ({ s: w, c, pages: [...pagesOf.get(w)].sort((a, b) => a - b) })).sort((a, b) => b.c - a.c);
+                const groups = [];
+                assoc.forEach(a => {
+                    const g = groups.find(gr => gr.some(b => similarKo(a.s, b.s)));
+                    if (g) g.push(a); else groups.push([a]);
+                });
+                groups.filter(g => g.length >= 2).forEach(g => {
+                    const key = g.map(v => v.s).sort().join('|');
+                    if (seenKeys.has(key)) return;
+                    seenKeys.add(key);
+                    result.push({ name, variants: g });
+                });
+            });
+            return result;
+        }
+
+        function replaceStemInText(text, from, to, onHit) {
+            return (text || '').replace(/[가-힣]{2,12}/g, tok => {
+                const st = koStem(tok);
+                if (st !== from) return tok;
+                const rest = tok.slice(st.length);
+                const f = josaFix(rest, to);
+                if (onHit) onHit();
+                return to + (f ? f.out + rest.slice(f.len) : rest);
+            });
+        }
+        function unifyNameVariants(group, canonical) {
+            let hits = 0, changedPages = 0;
+            state.pages.forEach(pg => {
+                const before = pg.translatedText || '';
+                if (!before) return;
+                let after = before;
+                group.variants.forEach(v => { if (v.s !== canonical) after = replaceStemInText(after, v.s, canonical, () => hits++); });
+                if (after !== before) { pg.prevTranslated = before; pg.translatedText = after; changedPages++; }
+            });
+            applyNameLinesToNotes(`${group.name}: ${canonical}`);
+            renderCurrentPage(); scheduleCloudSave();
+            return { hits, changedPages };
+        }
+
+        function openNameCheckModal() {
+            openToolModal('이름 표기 점검', body => {
+                body.innerHTML = '';
+                const groups = findNameVariants(state.pages);
+                body.append(mk('div', 'text-xs text-slate-600 leading-relaxed', '같은 영어 이름이 쪽마다 조금씩 다른 한글로 번역된 곳을 찾아요. 원문과 번역문의 문단 수가 같은 쪽끼리만 비교하므로 일부 쪽은 빠질 수 있어요. 아래에서 맞는 표기를 고르면 책 전체가 그 표기로 통일돼요.'));
+                if (!groups.length) { body.append(mk('div', 'mt-3 text-xs text-emerald-700 font-semibold', '서로 다르게 번역된 이름을 찾지 못했어요.')); return; }
+                groups.forEach(g => {
+                    const card = mk('div', 'mt-3 border border-slate-200 rounded-xl p-3 space-y-2');
+                    card.append(mk('div', 'text-xs font-bold text-slate-800', g.name));
+                    g.variants.forEach(v => {
+                        const row = mk('div', 'flex items-center justify-between gap-2');
+                        row.append(mk('div', 'min-w-0 text-xs text-slate-600', `${v.s}  ·  ${v.c}문단 (${v.pages.slice(0, 6).join(', ')}${v.pages.length > 6 ? ' …' : ''}쪽)`));
+                        const b = mk('button', 'shrink-0 text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-lg px-2.5 py-1.5', `'${v.s}'로 통일`);
+                        b.type = 'button';
+                        b.addEventListener('click', () => {
+                            if (!window.confirm(`"${g.name}"의 다른 표기를 모두 "${v.s}"로 바꿉니다.\n쪽마다 "이전 번역 복원"으로 되돌릴 수 있어요. 계속할까요?`)) return;
+                            const r = unifyNameVariants(g, v.s);
+                            showToast(`${r.changedPages}쪽, ${r.hits}곳을 "${v.s}"로 통일했어요.`, 'success');
+                            openNameCheckModal();
+                        });
+                        row.append(b);
+                        card.append(row);
+                    });
+                    body.append(card);
+                });
+            });
+        }
 
         // ===== 번역 현황판 =====
         function openPageMapModal() {
@@ -5594,12 +5746,13 @@ ${p.translatedText}`;
                     closeToolModal();
                     if (first && !state.isBatchTranslating) { state.currentPage = first.i + 1; renderCurrentPage(); startBatchTranslation(); }
                 }));
-                const ep = dedupeParensAcrossBook(state.pages, false);
-                if (ep.removed) bar.append(mkBtn(`반복된 영어 병기 지우기 (${ep.removed}곳)`, 'bg-rose-50 hover:bg-rose-100 border-rose-300 text-rose-700', () => {
-                    if (!window.confirm(`"캐피톨(Capitol)"처럼 영어를 괄호로 병기한 용어가 뒤에서 또 나온 ${ep.removed}곳(${ep.idxs.length}개 쪽)을 지웁니다.\n책에서 처음 나온 병기는 남겨요. 쪽마다 "이전 번역 복원"으로 되돌릴 수 있어요. 계속할까요?`)) return;
-                    const r = dedupeParensAcrossBook(state.pages, true);
+                const parenMode = parenGlossEnabled() ? 'on' : 'off';
+                const ep = dedupeParensAcrossBook(state.pages, false, parenMode);
+                if (ep.removed > 0) bar.append(mkBtn(`이름·반복된 영어 병기 지우기 (${ep.removed}곳)`, 'bg-rose-50 hover:bg-rose-100 border-rose-300 text-rose-700', () => {
+                    if (!window.confirm(`"캐피톨(Capitol)"처럼 이름에 붙은 영어 병기와, 같은 용어가 뒤에서 또 나온 병기 ${ep.removed}곳(${ep.idxs.length}개 쪽)을 지웁니다.\n낯선 용어의 첫 병기는 남겨요. 쪽마다 "이전 번역 복원"으로 되돌릴 수 있어요. 계속할까요?`)) return;
+                    const r = dedupeParensAcrossBook(state.pages, true, parenMode);
                     renderCurrentPage(); scheduleCloudSave(); closeToolModal();
-                    showToast(`반복된 영어 병기 ${r.removed}곳을 지웠어요.`, 'success');
+                    showToast(`영어 병기 ${r.removed}곳을 지웠어요.`, 'success');
                 }));
                 {
                     const gl = parseNoteGlossary(els.translationNotesInput?.value || '');
@@ -5661,15 +5814,26 @@ ${p.translatedText}`;
 
         async function proposeNameSheet(cands) {
             const list = cands.map(c => `${c.name}(${c.count})`).join(', ');
-            const prompt = `아래는 영어 책 전체에서 자주 나온, 대문자로 시작하는 어휘 후보입니다(괄호는 등장 횟수). 이 중 인물 이름, 지명, 조직·작품명처럼 한국어 표기를 한 가지로 정해 두어야 하는 고유명사만 골라 한국어 표기를 정하세요. 일반 단어나 문장 첫머리라서 대문자일 뿐인 것은 제외하세요. 널리 쓰이는 관용 표기가 있으면 그것을 따르세요. 같은 인물의 이름 일부(성/이름)는 서로 일관되게 표기하세요.\n책 제목: ${state.docTitle || '(미상)'}\n\n후보: ${list}\n\nJSON 배열로만 답하세요.`;
-            const raw = await callGeminiAPI({
-                contents: [{ parts: [{ text: prompt }] }],
-                generationConfig: {
-                    responseMimeType: "application/json",
-                    responseSchema: { type: "ARRAY", items: { type: "OBJECT", properties: { en: { type: "STRING" }, ko: { type: "STRING" } }, required: ["en", "ko"] } }
-                }
-            });
-            return (JSON.parse(raw) || []).filter(x => x && x.en && x.ko);
+            const prompt = `아래는 영어 책 전체에서 자주 나온, 대문자로 시작하는 어휘 후보입니다(괄호는 등장 횟수). 이 중 인물 이름, 지명, 조직·작품명처럼 한국어 표기를 한 가지로 정해 두어야 하는 고유명사만 골라 한국어 표기를 정하세요. 일반 단어나 문장 첫머리라서 대문자일 뿐인 것은 제외하세요. 널리 쓰이는 관용 표기가 있으면 그것을 따르세요. 같은 인물의 이름 일부(성/이름)는 서로 일관되게 표기하세요.\n책 제목: ${state.docTitle || '(미상)'}\n\n후보: ${list}\n\nJSON 배열로만 답하세요. 예: [{"en":"David","ko":"데이비드"}]`;
+            const parse = (raw) => {
+                const t = String(raw || '').replace(/```json|```/g, '').trim();
+                const i = t.indexOf('['), j = t.lastIndexOf(']');
+                return (JSON.parse(i >= 0 && j > i ? t.slice(i, j + 1) : t) || []).filter(x => x && x.en && x.ko);
+            };
+            try {
+                const raw = await callGeminiAPI({
+                    contents: [{ parts: [{ text: prompt }] }],
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: { type: "ARRAY", items: { type: "OBJECT", properties: { en: { type: "STRING" }, ko: { type: "STRING" } }, required: ["en", "ko"] } }
+                    }
+                });
+                return parse(raw);
+            } catch (e1) {
+                // 일부 모델은 응답 형식 지정을 지원하지 않으므로, 형식 지정 없이 한 번 더 시도
+                const raw = await callGeminiAPI({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2 } });
+                return parse(raw);
+            }
         }
 
         function applyNameLinesToNotes(text) {
@@ -5741,7 +5905,13 @@ ${p.translatedText}`;
                         nameBox.classList.remove('hidden');
                         apply.classList.remove('hidden');
                         nameStatus.textContent = `${items.length}개를 정했어요. 고칠 곳이 있으면 직접 고친 뒤 '번역 노트에 추가'를 눌러 주세요.`;
-                    } catch (e) { nameStatus.textContent = `오류: ${e.message}`; }
+                    } catch (e) {
+                        // AI 추천이 실패해도 후보 이름만 채워 두어 직접 적을 수 있게 함
+                        nameBox.value = cands.map(c => `${c.name}: `).join('\n');
+                        nameBox.classList.remove('hidden');
+                        apply.classList.remove('hidden');
+                        nameStatus.textContent = `AI 표기 추천에 실패했어요 (${e.message}). 후보 ${cands.length}개를 채워 뒀으니 "이름: 한국어" 형태로 직접 적은 뒤 '번역 노트에 추가'를 눌러 주세요. (한국어를 비워 둔 줄은 무시돼요)`;
+                    }
                     pick.disabled = false;
                 });
                 const apply = btn('번역 노트에 추가', 'hidden bg-indigo-600 hover:bg-indigo-700 border-indigo-600 text-white', () => {
@@ -6323,10 +6493,12 @@ ${targetSnippet}`;
 
             let touchStartX = 0;
             let touchStartY = 0;
+            let touchStartT = 0;
             els.targetScrollContainer?.addEventListener('touchstart', (e) => {
                 if (!e.touches || e.touches.length !== 1) return;
                 touchStartX = e.touches[0].clientX;
                 touchStartY = e.touches[0].clientY;
+                touchStartT = Date.now();
             }, { passive: true });
 
             els.targetScrollContainer?.addEventListener('touchend', (e) => {
@@ -6336,7 +6508,7 @@ ${targetSnippet}`;
 
                 const dx = e.changedTouches[0].clientX - touchStartX;
                 const dy = e.changedTouches[0].clientY - touchStartY;
-                if (Math.abs(dx) > 85 && Math.abs(dx) > Math.abs(dy) * 1.8) {
+                if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3 && Date.now() - touchStartT < 800) {
                     if (dx < 0 && state.currentPage < state.totalPages) {
                         navigateToPage(state.currentPage + 1);
                     } else if (dx > 0 && state.currentPage > 1) {
@@ -6442,6 +6614,7 @@ ${targetSnippet}`;
             document.getElementById('openSearchBtn')?.addEventListener('click', openSearchModal);
             document.getElementById('openQaBtn')?.addEventListener('click', openQualityModal);
             document.getElementById('openMapBtn')?.addEventListener('click', openPageMapModal);
+            document.getElementById('openNameCheckBtn')?.addEventListener('click', openNameCheckModal);
             document.getElementById('openRecordsBtn')?.addEventListener('click', () => openRecordsModal('vocab'));
             document.getElementById('openResetBtn')?.addEventListener('click', openResetModal);
             document.getElementById('openDeletePagesBtn')?.addEventListener('click', openDeletePagesModal);
@@ -6499,10 +6672,10 @@ ${targetSnippet}`;
                 const setMenu = (open) => { if (open) place(); menu.classList.toggle('ebook-menu-open', open); sync(); if (open && typeof lucide !== 'undefined') lucide.createIcons(); };
                 fab.addEventListener('click', () => { const open = !menu.classList.contains('ebook-menu-open'); if (open) panel?.classList.add('hidden'); setMenu(open); });
                 backdrop.addEventListener('click', () => { panel?.classList.add('hidden'); setMenu(false); });
-                const KEEP_OPEN = new Set(['ebookPrevPageBtn', 'ebookNextPageBtn', 'ebookBilingualBtn']);
+                const KEEP_OPEN = new Set();
                 menu.addEventListener('click', (e) => {
                     const b = e.target.closest('button');
-                    if (!b || KEEP_OPEN.has(b.id) || b.classList.contains('bookmark-toggle')) return;
+                    if (!b || KEEP_OPEN.has(b.id)) return;
                     setTimeout(() => setMenu(false), 0);
                 });
                 document.getElementById('ebookTocBtn')?.addEventListener('click', openTocModal);
