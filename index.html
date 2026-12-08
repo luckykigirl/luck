@@ -450,6 +450,10 @@
                             <span class="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center shrink-0"><i data-lucide="users" class="w-4 h-4"></i></span>
                             <span class="min-w-0"><span class="block text-xs font-bold">이름 표기 점검</span><span class="block text-[11px] text-slate-500 truncate">같은 이름이 다르게 번역된 곳 찾기</span></span>
                         </button>
+                        <button type="button" id="openRepeatCheckBtn" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition text-left">
+                            <span class="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center shrink-0"><i data-lucide="copy" class="w-4 h-4"></i></span>
+                            <span class="min-w-0"><span class="block text-xs font-bold">반복·중복 번역 점검</span><span class="block text-[11px] text-slate-500 truncate">쪽 경계 중복, 다르게 번역된 같은 문장 찾기</span></span>
+                        </button>
                         <button type="button" id="openTtsBtn" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition text-left">
                             <span class="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center shrink-0"><i data-lucide="volume-2" class="w-4 h-4"></i></span>
                             <span class="min-w-0"><span class="block text-xs font-bold">음성 읽기</span><span class="block text-[11px] text-slate-500 truncate">번역문·원문을 소리로 듣기</span></span>
@@ -2530,6 +2534,7 @@ ${tr}`;
                 const src = pg.sourceText || '';
                 let out = text;
                 try { await learnNamesFromPage(src, out, signal); } catch (e) { /* 이름 기억 실패는 번역 결과를 해치지 않음 */ }
+                out = applyTranslationMemory(pageIndex, src, out);
                 try { out = await enforceGlossary(src, out, signal); } catch (e) { /* 이름 점검 실패는 번역 결과를 해치지 않음 */ }
                 return limitEnglishParens(out, src, collectParenTerms(state.pages.slice(0, pageIndex)), { mode: parenGlossEnabled() ? 'on' : 'off', cap: 2 });
             } catch (e) { return text; }
@@ -3394,7 +3399,7 @@ ${tr}`;
             let nextContextSection = "";
             if (nextPageObj && nextPageObj.sourceText.trim()) {
                 const first300 = nextPageObj.sourceText.trim().slice(0, 300);
-                nextContextSection = `\n[참고: 다음 페이지 원문의 첫머리 — 문맥 파악용, 번역하지 말 것]\n${first300}\n`;
+                nextContextSection = ""; // 다음 쪽 미리보기는 AI가 번역해 버려 쪽 경계에서 같은 내용이 두 번 번역되므로 쓰지 않음
             }
 
             // --- 쪽 경계에서 문장이 끊긴 경우: 앞 쪽이 가져간 조각은 빼고, 뒤 쪽으로 이어지면 조각을 붙여 한 문장으로 번역 ---
@@ -3430,7 +3435,7 @@ ${tr}`;
             currentPageObj._carry = { out: carryOut, trim: carryTrim };
             if (carryOut && nextPageObj) {
                 const rest = nextPageObj.sourceText.trimStart().slice(carryOut.length).trim().slice(0, 300);
-                nextContextSection = rest ? `\n[참고: 다음 페이지 원문의 첫머리 — 문맥 파악용, 번역하지 말 것]\n${rest}\n` : "";
+                nextContextSection = "";
             }
 
             const registerRule = state.selectedPreset === 'colloquial'
@@ -5709,6 +5714,267 @@ ${p.translatedText}`;
             });
         }
 
+        // ===== 반복 구절 점검 (유사성 검사) =====
+        const repNorm = (t) => (t || '').toLowerCase().replace(/[^a-z0-9\s']/g, ' ').replace(/\s+/g, ' ').trim();
+        const repWc = (n) => (n ? n.split(' ').length : 0);
+        const splitParas = (t) => (t || '').split(/\n\s*\n/).map(x => x.trim()).filter(Boolean);
+        const splitSents = (t) => ((t || '').match(/[^.!?…]+(?:[.!?…]+["'”’)\]]*|$)\s*/g) || [t || '']).map(x => x.trim()).filter(Boolean);
+        const repNormKo = (t) => (t || '').replace(/\s+/g, ' ').replace(/[“”"'‘’]/g, '').trim();
+
+        // 원문과 번역문의 문단 수가 같은 쪽에서, 문단과 문장 단위로 (원문 ↔ 번역) 짝을 모음
+        function buildRepeatIndex(pages, upTo) {
+            const out = [];
+            const lim = upTo == null ? pages.length : upTo;
+            for (let i = 0; i < lim; i++) {
+                const pg = pages[i];
+                const sp = splitParas(pg.sourceText), tp = splitParas(pg.translatedText);
+                if (!sp.length || sp.length !== tp.length) continue;
+                sp.forEach((p, k) => {
+                    const key = repNorm(p);
+                    if (repWc(key) >= 4) out.push({ page: i + 1, kind: 'p', src: p, ko: tp[k], key });
+                    const ss = splitSents(p), ts = splitSents(tp[k]);
+                    if (ss.length > 1 && ss.length === ts.length) ss.forEach((x, q) => {
+                        const kk = repNorm(x);
+                        if (repWc(kk) >= 6) out.push({ page: i + 1, kind: 's', src: x, ko: ts[q], key: kk });
+                    });
+                });
+            }
+            return out;
+        }
+
+        // 같은 영어 구절인데 번역이 서로 다른 묶음
+        function findRepeatInconsistencies(pages) {
+            const by = new Map();
+            buildRepeatIndex(pages).forEach(e => {
+                const k = e.kind + ':' + e.key;
+                if (!by.has(k)) by.set(k, []);
+                by.get(k).push(e);
+            });
+            const groups = [];
+            by.forEach(list => {
+                if (list.length < 2) return;
+                const variants = new Map();
+                list.forEach(e => {
+                    const k = repNormKo(e.ko);
+                    if (!variants.has(k)) variants.set(k, { ko: e.ko, pages: [] });
+                    variants.get(k).pages.push(e.page);
+                });
+                if (variants.size >= 2) groups.push({ src: list[0].src, kind: list[0].kind, entries: list, variants: [...variants.values()].sort((a, b) => b.pages.length - a.pages.length) });
+            });
+            return groups.sort((a, b) => b.entries.length - a.entries.length);
+        }
+
+        function unifyRepeatGroup(group, koChosen) {
+            let changed = 0;
+            const touched = new Set();
+            group.entries.forEach(e => {
+                if (repNormKo(e.ko) === repNormKo(koChosen)) return;
+                const pg = state.pages[e.page - 1];
+                const t = pg.translatedText || '';
+                const at = t.indexOf(e.ko);
+                if (at < 0) return;
+                if (!touched.has(e.page)) { pg.prevTranslated = t; touched.add(e.page); }
+                pg.translatedText = t.slice(0, at) + koChosen + t.slice(at + e.ko.length);
+                changed++;
+            });
+            renderCurrentPage(); scheduleCloudSave();
+            return { changed, pages: touched.size };
+        }
+
+        // 쪽 맨 앞·맨 끝에 계속 나오는 짧은 줄 (머리글·바닥글 의심)
+        function findRepeatedHeaders(pages) {
+            const total = pages.filter(p => (p.sourceText || '').trim()).length;
+            const counts = new Map();
+            pages.forEach((pg, i) => {
+                const ps = splitParas(pg.sourceText);
+                const seen = new Set();
+                ps.forEach((p, k) => {
+                    const n = repNorm(p);
+                    if (!n || n.length < 3 || repWc(n) > 8 || seen.has(n)) return;
+                    seen.add(n);
+                    const e = counts.get(n) || { src: p, pages: [], edge: 0 };
+                    e.pages.push(i + 1);
+                    if (k === 0 || k === ps.length - 1) e.edge++;
+                    counts.set(n, e);
+                });
+            });
+            return [...counts.entries()]
+                .filter(([, e]) => e.pages.length >= Math.max(4, Math.ceil(total * 0.15)) && e.edge / e.pages.length >= 0.7)
+                .map(([n, e]) => ({ norm: n, src: e.src, pages: e.pages }))
+                .sort((a, b) => b.pages.length - a.pages.length).slice(0, 10);
+        }
+        function removeHeaderFromTranslations(h) {
+            let removed = 0, skipped = 0;
+            state.pages.forEach((pg, i) => {
+                if (!h.pages.includes(i + 1)) return;
+                const sp = splitParas(pg.sourceText), tp = splitParas(pg.translatedText);
+                if (!tp.length) return;
+                if (sp.length !== tp.length) { skipped++; return; }
+                const k = sp.findIndex(p => repNorm(p) === h.norm);
+                if (k < 0) return;
+                const before = pg.translatedText;
+                const at = before.indexOf(tp[k]);
+                if (at < 0) return;
+                pg.prevTranslated = before;
+                pg.translatedText = (before.slice(0, at) + before.slice(at + tp[k].length)).replace(/\n{3,}/g, '\n\n').trim();
+                removed++;
+            });
+            renderCurrentPage(); scheduleCloudSave();
+            return { removed, skipped };
+        }
+
+        // 앞서 번역한 같은 구절이 있으면, 새 번역에서도 똑같은 번역을 쓰도록 바꿔 넣음 (번역 메모리)
+        function applyTranslationMemory(pageIndex, src, out) {
+            try {
+                const sp = splitParas(src), tp = splitParas(out);
+                if (!sp.length || sp.length !== tp.length) return out;
+                const first = new Map();
+                buildRepeatIndex(state.pages, pageIndex).forEach(e => { const k = e.kind + ':' + e.key; if (!first.has(k)) first.set(k, e.ko); });
+                if (!first.size) return out;
+                let res = out;
+                const swap = (cur, prev) => { if (!prev || cur === prev) return; const at = res.indexOf(cur); if (at >= 0) res = res.slice(0, at) + prev + res.slice(at + cur.length); };
+                sp.forEach((p, k) => {
+                    const pk = 'p:' + repNorm(p);
+                    if (first.has(pk)) { swap(tp[k], first.get(pk)); return; }
+                    const ss = splitSents(p), ts = splitSents(tp[k]);
+                    if (ss.length > 1 && ss.length === ts.length) ss.forEach((x, q) => { const sk = 's:' + repNorm(x); if (first.has(sk)) swap(ts[q], first.get(sk)); });
+                });
+                return res;
+            } catch (e) { return out; }
+        }
+
+        // ===== 쪽 경계 중복 검사: 앞 쪽 끝과 다음 쪽 시작에 같은 내용이 서로 다른 말로 번역된 곳 =====
+        function koBigrams(str) {
+            const t = (str || '').replace(/[^가-힣a-z0-9]/gi, '');
+            const m = new Map();
+            for (let i = 0; i < t.length - 1; i++) { const g = t.slice(i, i + 2); m.set(g, (m.get(g) || 0) + 1); }
+            return m;
+        }
+        function bigramDice(a, b) {
+            let inter = 0, sa = 0, sb = 0;
+            a.forEach(c => { sa += c; });
+            b.forEach(c => { sb += c; });
+            a.forEach((c, g) => { if (b.has(g)) inter += Math.min(c, b.get(g)); });
+            return sa && sb ? (2 * inter) / (sa + sb) : 0;
+        }
+        function findBoundaryDuplicates(pages) {
+            const out = [];
+            for (let i = 0; i < pages.length - 1; i++) {
+                const a = (pages[i].translatedText || '').trim(), b = (pages[i + 1].translatedText || '').trim();
+                if (!a || !b) continue;
+                const aS = splitSents(a), bS = splitSents(b);
+                if (!aS.length || !bS.length) continue;
+                // 번역문 문단이 원문보다 많으면(다음 쪽 내용이 딸려 번역됐을 가능성) 기준을 낮춤
+                const extra = splitParas(a).length > splitParas(pages[i].sourceText).length;
+                const threshold = extra ? 0.3 : 0.38;
+                let best = null;
+                for (let x = 1; x <= Math.min(2, aS.length); x++) for (let y = 1; y <= Math.min(2, bS.length); y++) {
+                    const endS = aS.slice(-x), startS = bS.slice(0, y);
+                    const ta = endS.join(' '), tb = startS.join(' ');
+                    if (ta.length < 8 || tb.length < 8) continue;
+                    const score = bigramDice(koBigrams(ta), koBigrams(tb));
+                    if (!best || score > best.score) best = { score, endS, startS, ta, tb };
+                }
+                if (best && best.score >= threshold) out.push({ page: i + 1, extra, ...best });
+            }
+            return out.sort((p, q) => q.score - p.score);
+        }
+        function removeEdgeSentences(pageIdx, sentences, fromEnd) {
+            const pg = state.pages[pageIdx];
+            const before = pg.translatedText || '';
+            let t = before;
+            (fromEnd ? [...sentences].reverse() : sentences).forEach(x => {
+                const at = fromEnd ? t.lastIndexOf(x) : t.indexOf(x);
+                if (at >= 0) t = t.slice(0, at) + t.slice(at + x.length);
+            });
+            t = t.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+            if (t !== before) { pg.prevTranslated = before; pg.translatedText = t; }
+            renderCurrentPage(); scheduleCloudSave();
+            return t !== before;
+        }
+
+        function openRepeatCheckModal() {
+            openToolModal('반복 구절 점검', body => {
+                body.innerHTML = '';
+                const cut = (t, n) => (t.length > n ? t.slice(0, n) + '…' : t);
+                const groups = findRepeatInconsistencies(state.pages);
+                const heads = findRepeatedHeaders(state.pages);
+                body.append(mk('div', 'text-xs text-slate-600 leading-relaxed', '① 쪽이 바뀌는 곳에서 같은 내용이 두 번 번역된 곳, ② 같은 영어 문장이 책 여러 곳에서 다르게 번역된 곳, ③ 머리글·바닥글처럼 반복되는 줄을 찾아요. 앞으로 번역하는 쪽은 앞에서 번역한 같은 구절을 자동으로 그대로 가져오고, 쪽 경계 중복도 생기지 않도록 고쳤어요.'));
+                // ① 쪽 경계 중복
+                const dups = findBoundaryDuplicates(state.pages);
+                body.append(mk('div', 'text-xs font-bold text-slate-800 mt-4 mb-1', `① 쪽 경계에서 두 번 번역된 것 같은 곳 ${dups.length}군데`));
+                if (!dups.length) body.append(mk('div', 'text-xs text-emerald-700 font-semibold', '쪽 경계에서 겹치는 번역을 찾지 못했어요.'));
+                dups.slice(0, 40).forEach(d => {
+                    const card = mk('div', 'mt-2 border border-amber-200 bg-amber-50/40 rounded-xl p-3 space-y-2');
+                    card.append(mk('div', 'text-[11px] font-bold text-amber-800', `${d.page}쪽 끝 ↔ ${d.page + 1}쪽 시작 · 비슷한 정도 ${Math.round(d.score * 100)}%${d.extra ? ' · 번역문 문단이 원문보다 많음' : ''}`));
+                    const mkRow = (label, text, btnLabel, fn) => {
+                        const row = mk('div', 'rounded-lg bg-white border border-slate-200 p-2 space-y-1');
+                        row.append(mk('div', 'text-[11px] text-slate-500', label), mk('div', 'text-xs text-slate-800 leading-relaxed whitespace-pre-wrap', cut(text, 180)));
+                        const b = mk('button', 'text-[11px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 rounded-lg px-2.5 py-1.5', btnLabel);
+                        b.type = 'button'; b.addEventListener('click', fn); row.append(b);
+                        return row;
+                    };
+                    card.append(
+                        mkRow(`${d.page}쪽 끝`, d.ta, `${d.page}쪽 끝에서 지우기`, () => {
+                            removeEdgeSentences(d.page - 1, d.endS, true);
+                            showToast(`${d.page}쪽 끝의 겹친 문장을 지웠어요. (이전 번역 복원으로 되돌릴 수 있어요)`, 'success');
+                            openRepeatCheckModal();
+                        }),
+                        mkRow(`${d.page + 1}쪽 시작`, d.tb, `${d.page + 1}쪽 시작에서 지우기`, () => {
+                            removeEdgeSentences(d.page, d.startS, false);
+                            showToast(`${d.page + 1}쪽 시작의 겹친 문장을 지웠어요. (이전 번역 복원으로 되돌릴 수 있어요)`, 'success');
+                            openRepeatCheckModal();
+                        })
+                    );
+                    const go = mk('button', 'text-[11px] font-semibold text-slate-600 underline', `${d.page}쪽으로 가서 직접 보기`);
+                    go.type = 'button'; go.addEventListener('click', () => { closeToolModal(); jumpToPage(d.page); });
+                    card.append(go);
+                    body.append(card);
+                });
+                if (dups.length > 40) body.append(mk('div', 'text-[11px] text-slate-400 mt-2', `나머지 ${dups.length - 40}군데는 위 항목을 처리한 뒤 다시 열어 보세요.`));
+                body.append(mk('div', 'text-xs font-bold text-slate-800 mt-4 mb-1', `② 다르게 번역된 반복 구절 ${groups.length}개`));
+                if (!groups.length) body.append(mk('div', 'text-xs text-emerald-700 font-semibold', '서로 다르게 번역된 반복 구절을 찾지 못했어요.'));
+                groups.slice(0, 30).forEach(g => {
+                    const card = mk('div', 'mt-2 border border-slate-200 rounded-xl p-3 space-y-2');
+                    card.append(mk('div', 'text-[11px] font-bold text-slate-500', `${g.kind === 'p' ? '문단' : '문장'} · ${g.entries.length}번 나옴`));
+                    card.append(mk('div', 'text-xs text-slate-800 leading-relaxed', cut(g.src, 140)));
+                    g.variants.forEach(v => {
+                        const row = mk('div', 'rounded-lg bg-slate-50 p-2 space-y-1');
+                        row.append(mk('div', 'text-xs text-slate-700 leading-relaxed whitespace-pre-wrap', cut(v.ko, 160)));
+                        const foot = mk('div', 'flex items-center justify-between gap-2');
+                        foot.append(mk('span', 'text-[11px] text-slate-500', `${v.pages.slice(0, 8).join(', ')}${v.pages.length > 8 ? ' …' : ''}쪽`));
+                        const b = mk('button', 'shrink-0 text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-lg px-2.5 py-1.5', '이 번역으로 통일');
+                        b.type = 'button';
+                        b.addEventListener('click', () => {
+                            if (!window.confirm(`이 구절의 다른 번역을 모두 위 번역으로 바꿉니다.\n쪽마다 "이전 번역 복원"으로 되돌릴 수 있어요. 계속할까요?`)) return;
+                            const r = unifyRepeatGroup(g, v.ko);
+                            showToast(`${r.pages}쪽, ${r.changed}곳을 같은 번역으로 통일했어요.`, 'success');
+                            openRepeatCheckModal();
+                        });
+                        foot.append(b); row.append(foot); card.append(row);
+                    });
+                    body.append(card);
+                });
+                if (groups.length > 30) body.append(mk('div', 'text-[11px] text-slate-400 mt-2', `나머지 ${groups.length - 30}개는 위 항목을 처리한 뒤 다시 열어 보세요.`));
+                body.append(mk('div', 'text-xs font-bold text-slate-800 mt-5 mb-1', `③ 머리글·바닥글처럼 계속 반복되는 줄 ${heads.length}개`));
+                if (!heads.length) body.append(mk('div', 'text-xs text-slate-500', '쪽마다 반복되는 짧은 줄은 보이지 않아요.'));
+                heads.forEach(h => {
+                    const row = mk('div', 'mt-2 flex items-center justify-between gap-2 border border-slate-200 rounded-xl p-3');
+                    const info = mk('div', 'min-w-0');
+                    info.append(mk('div', 'text-xs text-slate-800 truncate', h.src), mk('div', 'text-[11px] text-slate-500', `${h.pages.length}개 쪽의 맨 앞·끝에 나옴`));
+                    const b = mk('button', 'shrink-0 text-[11px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 rounded-lg px-2.5 py-1.5', '번역에서 지우기');
+                    b.type = 'button';
+                    b.addEventListener('click', () => {
+                        if (!window.confirm(`"${cut(h.src, 40)}" 줄을 ${h.pages.length}개 쪽의 번역문에서 지웁니다. 원문은 그대로 두며, 쪽마다 "이전 번역 복원"으로 되돌릴 수 있어요. 계속할까요?`)) return;
+                        const r = removeHeaderFromTranslations(h);
+                        showToast(`${r.removed}쪽에서 지웠어요${r.skipped ? ` (문단 수가 달라 ${r.skipped}쪽은 건너뜀)` : ''}.`, 'success');
+                        openRepeatCheckModal();
+                    });
+                    row.append(info, b); body.append(row);
+                });
+            });
+        }
+
         // ===== 번역 현황판 =====
         function openPageMapModal() {
             openToolModal('번역 현황판', body => {
@@ -6615,6 +6881,7 @@ ${targetSnippet}`;
             document.getElementById('openQaBtn')?.addEventListener('click', openQualityModal);
             document.getElementById('openMapBtn')?.addEventListener('click', openPageMapModal);
             document.getElementById('openNameCheckBtn')?.addEventListener('click', openNameCheckModal);
+            document.getElementById('openRepeatCheckBtn')?.addEventListener('click', openRepeatCheckModal);
             document.getElementById('openRecordsBtn')?.addEventListener('click', () => openRecordsModal('vocab'));
             document.getElementById('openResetBtn')?.addEventListener('click', openResetModal);
             document.getElementById('openDeletePagesBtn')?.addEventListener('click', openDeletePagesModal);
