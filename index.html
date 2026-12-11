@@ -3498,6 +3498,7 @@ ${tr}`;
 규칙:
 - 직역하지 말고 한국어 어순과 호흡에 맞게 문장을 자연스럽게 풀어 쓰되, 의미·뉘앙스·어조는 정확히 유지
 - ${registerRule}
+- 영어의 줄표(—, --)는 한국어에서 어색하므로 그대로 옮기지 말 것. 줄표로 끼워 넣은 설명(삽입구)은 쉼표·괄호·연결 표현이나 문장 나누기로 풀어서 자연스럽게 번역하고, 줄표를 남기는 건 대사가 도중에 끊겨 따옴표로 닫히는 경우(예: "그건—")뿐
 - 두 인물 사이의 존댓말/반말은 원문에서 관계가 바뀌는 장면이 없는 한 쪽이 바뀌어도 그대로 유지 (앞 페이지 번역문 끝부분의 말투를 이어받을 것)
 - 같은 용어·고유명사는 항상 같은 표기
 - ${parenRule}
@@ -4067,7 +4068,7 @@ ${srcText}`;
         }
 
         // ===== 이북: 쪽 나누기 (본문을 화면 크기의 세로 단으로 나눠 옆으로 넘김) =====
-        let ebookPaged = false, ebookSub = 0, ebookSubTotal = 1, ebookStep = 0, ebookX0 = 0, ebookPendingSub = null, ebookLayoutPage = -1, ebookLayoutRaf = 0;
+        let ebookPaged = false, ebookSub = 0, ebookSubTotal = 1, ebookStep = 0, ebookX0 = 0, ebookPendingSub = null, ebookLayoutPage = -1, ebookLayoutRaf = 0, ebookAnim = 0, ebookAnimToken = 0;
 
         // 단 폭·간격·높이 계산 (옆 단이 화면에 비치지 않도록 간격을 충분히 둠)
         function computeColumnLayout(m) {
@@ -4082,8 +4083,7 @@ ${srcText}`;
         }
         function updateEbookIndicator() {
             if (!els.ebookPageIndicator) return;
-            const sub = (ebookPaged && ebookSubTotal > 1) ? `  ·  ${ebookSub + 1}/${ebookSubTotal}` : '';
-            els.ebookPageIndicator.textContent = `${state.currentPage} / ${state.totalPages}${sub}`;
+            els.ebookPageIndicator.textContent = `${state.currentPage} / ${state.totalPages}`;
         }
         function layoutEbookColumns() {
             const cont = els.targetScrollContainer;
@@ -4101,6 +4101,9 @@ ${srcText}`;
             try {
                 document.body.classList.add('ebook-paged');
                 ebookPaged = true;
+                ebookAnimToken++;
+                if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(ebookAnim);
+                ebookAnim = 0;
                 clear();
                 cont.scrollLeft = 0;
                 const cs = getComputedStyle(cont), vs = getComputedStyle(view);
@@ -4141,11 +4144,32 @@ ${srcText}`;
             renderEbookBilingualInner();
             layoutEbookColumns();
         }
+        // 옆으로 미끄러지는 효과를 직접 그리고, 끝나면 정확히 단의 시작 위치에 맞춤 (브라우저 기본 부드러운 스크롤은 도중에 멈추는 일이 있어 쓰지 않음)
+        function animateScrollLeft(cont, target, ms) {
+            // 번호표(token)가 최신인 애니메이션만 위치를 바꿈: 도중에 새로 시작하면 이전 것은 자동으로 멈춤
+            const token = ++ebookAnimToken;
+            if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(ebookAnim);
+            ebookAnim = 0;
+            const from = cont.scrollLeft, dist = target - from;
+            if (!ms || Math.abs(dist) < 1) { cont.scrollLeft = target; return; }
+            const t0 = Date.now();
+            const tick = () => {
+                if (token !== ebookAnimToken) return;
+                const p = Math.min(1, (Date.now() - t0) / ms);
+                cont.scrollLeft = from + dist * (1 - Math.pow(1 - p, 3));
+                if (p < 1) { ebookAnim = requestAnimationFrame(tick); return; }
+                ebookAnim = 0;
+                cont.scrollLeft = target;
+                setTimeout(() => { if (token === ebookAnimToken && Math.abs(cont.scrollLeft - target) > 1) cont.scrollLeft = target; }, 60);
+            };
+            ebookAnim = requestAnimationFrame(tick);
+        }
         function goToSub(i, smooth) {
             const cont = els.targetScrollContainer;
             if (!cont) return;
             ebookSub = Math.max(0, Math.min(ebookSubTotal - 1, i));
-            try { cont.scrollTo({ left: ebookSub * ebookStep, behavior: smooth ? 'smooth' : 'auto' }); } catch (e) { cont.scrollLeft = ebookSub * ebookStep; }
+            cont.style.scrollBehavior = 'auto';
+            animateScrollLeft(cont, ebookSub * ebookStep, smooth ? 220 : 0);
             updateEbookIndicator();
         }
         // 다음(+1)/이전(-1) 장: 쪽 안의 단을 먼저 넘기고, 끝이면 다음/이전 쪽으로
@@ -6154,6 +6178,92 @@ ${p.translatedText}`;
             });
         }
 
+        // ===== 줄표(—) 정리: 어색한 줄표를 자연스러운 문장으로 풀어쓰기 =====
+        const DASH_TEST = /—(?!["”’'」』])/;
+        function dashParas(tr) { return splitParas(tr).filter(x => DASH_TEST.test(x)); }
+        function findDashPages(pages) {
+            const out = [];
+            pages.forEach((pg, i) => { const n = dashParas(pg.translatedText || '').length; if (n) out.push({ i, n }); });
+            return out;
+        }
+        async function fixDashesOnPage(i) {
+            const pg = state.pages[i];
+            const full = pg.translatedText || '';
+            const targets = dashParas(full);
+            if (!targets.length) return 0;
+            const src = (pg.sourceText || '').length > 6000 ? pg.sourceText.slice(0, 6000) + '…' : (pg.sourceText || '');
+            const prompt = `아래 [번역 문단들]은 영어 원문을 한국어로 번역한 것인데, 영어의 줄표(—) 때문에 문장이 어색합니다. 각 문단을 줄표 없이 자연스러운 한국어 문장으로 고쳐 쓰세요.
+규칙:
+- 줄표로 끼워 넣은 설명(삽입구)은 쉼표, 괄호, 연결 표현("~했던", "~는" 등)이나 문장 나누기로 풀어 쓰기
+- 대사가 도중에 끊기며 따옴표로 닫히는 줄표만 그대로 둘 것
+- 의미, 이름 표기, 말투, 문체는 바꾸지 말 것
+- 문단 수와 순서를 그대로 유지하고, 문단마다 문자열 하나인 JSON 배열만 출력
+
+[영어 원문(참고)]
+${src}
+
+[번역 문단들]
+${JSON.stringify(targets)}`;
+            const raw = await callGeminiAPI({
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: { responseMimeType: "application/json", responseSchema: { type: "ARRAY", items: { type: "STRING" } }, temperature: 0.2 }
+            }, { lowThink: true });
+            let list;
+            try { const t = String(raw || '').replace(/```json|```/gi, '').trim(); const a = t.indexOf('['), b = t.lastIndexOf(']'); list = JSON.parse(a >= 0 && b > a ? t.slice(a, b + 1) : t); } catch (e) { return 0; }
+            if (!Array.isArray(list) || list.length !== targets.length) return 0;
+            let text = full;
+            let changed = 0;
+            targets.forEach((t, k) => {
+                const n = String(list[k] || '').trim();
+                if (!n || n.length < t.length * 0.6 || n.length > t.length * 1.6) return;
+                const at = text.indexOf(t);
+                if (at < 0) return;
+                text = text.slice(0, at) + n + text.slice(at + t.length);
+                changed++;
+            });
+            if (!changed) return 0;
+            pg.prevTranslated = full;
+            pg.translatedText = text;
+            return changed;
+        }
+        function openDashFixModal() {
+            openToolModal('줄표(—) 정리', body => {
+                body.innerHTML = '';
+                const pagesWithDash = findDashPages(state.pages);
+                const total = pagesWithDash.reduce((a, x) => a + x.n, 0);
+                body.append(mk('div', 'text-xs text-slate-600 leading-relaxed', '영어의 줄표(—)가 한국어에서 어색하게 남은 문단을 찾아서, AI가 뜻은 그대로 두고 자연스러운 문장으로 풀어 써 줘요. 대사가 끊기는 줄표(예: "그건—")는 건드리지 않아요. 쪽마다 "이전 번역 복원"으로 되돌릴 수 있어요.'));
+                body.append(mk('div', 'text-xs font-bold text-slate-800 mt-4', pagesWithDash.length ? `줄표가 남은 문단 ${total}개 (${pagesWithDash.length}쪽)` : '줄표가 남은 문단이 없어요.'));
+                if (!pagesWithDash.length) return;
+                const list = mk('div', 'mt-2 flex flex-wrap gap-1.5');
+                pagesWithDash.slice(0, 40).forEach(x => {
+                    const b = mk('button', 'text-[11px] font-semibold px-2.5 py-1.5 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-slate-700', `${x.i + 1}쪽 · ${x.n}`);
+                    b.type = 'button'; b.addEventListener('click', () => { closeToolModal(); jumpToPage(x.i + 1); });
+                    list.append(b);
+                });
+                body.append(list);
+                if (pagesWithDash.length > 40) body.append(mk('div', 'text-[11px] text-slate-400 mt-1', `나머지 ${pagesWithDash.length - 40}쪽은 정리 후 다시 열어 보세요.`));
+                const status = mk('div', 'text-[11px] text-slate-600 mt-3 min-h-[1rem]');
+                const run = mk('button', 'mt-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg px-3 py-2', `AI로 모두 정리 (${pagesWithDash.length}쪽)`);
+                run.type = 'button';
+                run.addEventListener('click', async () => {
+                    if (!getEffectiveApiKey() && !IS_GEMINI_CANVAS) { showToast('Gemini API 키가 필요합니다.', 'warning'); return; }
+                    if (!window.confirm(`${pagesWithDash.length}쪽을 AI로 정리합니다. 쪽마다 요청이 1번씩 들어가요. 계속할까요?`)) return;
+                    run.disabled = true;
+                    let done = 0, fixed = 0, failed = 0;
+                    for (const { i } of pagesWithDash) {
+                        status.textContent = `${done} / ${pagesWithDash.length}쪽 처리 중… (${i + 1}쪽)`;
+                        try { fixed += await fixDashesOnPage(i); } catch (e) { failed++; }
+                        done++;
+                    }
+                    renderCurrentPage(); scheduleCloudSave();
+                    status.textContent = `${fixed}개 문단을 고쳤어요${failed ? ` (실패한 쪽 ${failed}개)` : ''}.`;
+                    showToast(`줄표가 있던 문단 ${fixed}개를 고쳤어요.`, 'success');
+                    run.disabled = false;
+                });
+                body.append(run, status);
+            });
+        }
+
         // ===== 번역 점검 모음 (현황판·점검·이름·중복을 한곳에) =====
         function openQcHubModal() {
             openToolModal('번역 점검 모음', body => {
@@ -6164,7 +6274,8 @@ ${p.translatedText}`;
                     ['번역 현황판', '쪽별 번역 상태 · 이어서 번역 · 영어 병기·이름 일괄 정리', 'layout-grid', openPageMapModal],
                     ['번역 점검', '누락 · 표기 어긋남 · 말투 섞임 · 거절 안내문 찾기', 'shield-check', openQualityModal],
                     ['이름 표기 점검', '같은 이름이 다르게 번역된 곳을 찾아 한 가지로 통일', 'users', openNameCheckModal],
-                    ['반복·중복 번역 점검', '쪽 경계 중복 · 같은 문장이 다르게 번역된 곳 · 머리글', 'copy', openRepeatCheckModal]
+                    ['반복·중복 번역 점검', '쪽 경계 중복 · 같은 문장이 다르게 번역된 곳 · 머리글', 'copy', openRepeatCheckModal],
+                    ['줄표(—) 정리', '영어 줄표가 어색하게 남은 문장을 자연스럽게 풀어쓰기', 'minus', openDashFixModal]
                 ];
                 items.forEach(([title, desc, icon, fn]) => {
                     const b = mk('button', 'w-full flex items-center gap-3 px-3 py-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-left mb-2');
@@ -7002,6 +7113,9 @@ ${targetSnippet}`;
                 touchStartX = e.touches[0].clientX;
                 touchStartY = e.touches[0].clientY;
                 touchStartT = Date.now();
+                ebookAnimToken++;
+                if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(ebookAnim);
+                ebookAnim = 0;
                 touchStartLeft = els.targetScrollContainer.scrollLeft;
                 touchMode = '';
             }, { passive: true });
@@ -7044,10 +7158,10 @@ ${targetSnippet}`;
                 clearTimeout(subSyncTimer);
                 subSyncTimer = setTimeout(() => {
                     const cont = els.targetScrollContainer;
-                    if (!cont || !ebookStep || touchMode === 'h') return;
+                    if (!cont || !ebookStep || touchMode === 'h' || ebookAnim) return;
                     const idx = Math.max(0, Math.min(ebookSubTotal - 1, Math.round(cont.scrollLeft / ebookStep)));
                     if (idx !== ebookSub) { ebookSub = idx; updateEbookIndicator(); }
-                    if (Math.abs(cont.scrollLeft - idx * ebookStep) > 3) cont.scrollTo({ left: idx * ebookStep, behavior: 'auto' });
+                    if (Math.abs(cont.scrollLeft - idx * ebookStep) > 2) cont.scrollLeft = idx * ebookStep;
                 }, 120);
             }, { passive: true });
             window.addEventListener('resize', scheduleEbookLayout);
