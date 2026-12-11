@@ -130,7 +130,7 @@
         ::highlight(tts-now) { background-color: rgba(251, 191, 36, .5); color: inherit; }
         .tts-now-p { background: rgba(251, 191, 36, .22); border-radius: .375rem; }
         /* ===== 이북: 쪽 나누기(옆으로 넘기기) ===== */
-        body.ebook-paged #targetScrollContainer { overflow: hidden !important; touch-action: none; overscroll-behavior: contain; }
+        body.ebook-paged #targetScrollContainer { overflow: hidden !important; touch-action: none; overscroll-behavior: contain; position: relative !important; }
         body.ebook-paged #ebookReadView { padding-bottom: 0 !important; }
         /* ===== 이북 읽기 설정(줄 간격·여백) ===== */
         #ebookReadView { padding-left: var(--ebook-px, 0px); padding-right: var(--ebook-px, 0px); }
@@ -4123,6 +4123,9 @@ ${srcText}`;
                 Array.from(rg.getClientRects()).forEach(r => { if (r.width > 0) maxRight = Math.max(maxRight, r.right); });
                 ebookStep = lay.step; ebookX0 = lay.X0;
                 ebookSubTotal = countColumns(maxRight - cr.left, lay.X0, lay.step);
+                const oldSp = document.getElementById('ebookScrollSpacer');
+                if (oldSp) oldSp.style.left = '0px';
+                ensureEbookSpacer(cont, (ebookSubTotal - 1) * ebookStep);
                 const same = ebookLayoutPage === state.currentPage && ebookPendingSub === null;
                 const idx = ebookPendingSub === 'last' ? ebookSubTotal - 1 : (same ? Math.min(ebookSub, ebookSubTotal - 1) : 0);
                 ebookPendingSub = null; ebookLayoutPage = state.currentPage;
@@ -4145,6 +4148,21 @@ ${srcText}`;
             layoutEbookColumns();
         }
         // 옆으로 미끄러지는 효과를 직접 그리고, 끝나면 정확히 단의 시작 위치에 맞춤 (브라우저 기본 부드러운 스크롤은 도중에 멈추는 일이 있어 쓰지 않음)
+        // 마지막 장은 뒤에 이어지는 글이 없어 브라우저가 스크롤을 끝까지 허락하지 않으므로, 보이지 않는 여유 공간을 끝에 붙여 줌
+        function ensureEbookSpacer(cont, target) {
+            if (!cont) return;
+            let sp = document.getElementById('ebookScrollSpacer');
+            if (!sp) {
+                sp = document.createElement('div');
+                sp.id = 'ebookScrollSpacer';
+                sp.setAttribute('aria-hidden', 'true');
+                sp.style.cssText = 'position:absolute;top:0;left:0;width:1px;height:1px;pointer-events:none;visibility:hidden;';
+                cont.appendChild(sp);
+            }
+            const need = Math.ceil(target + cont.clientWidth + 2);
+            const cur = parseFloat(sp.style.left) || 0;
+            if (need > cur) sp.style.left = need + 'px';
+        }
         function animateScrollLeft(cont, target, ms) {
             // 번호표(token)가 최신인 애니메이션만 위치를 바꿈: 도중에 새로 시작하면 이전 것은 자동으로 멈춤
             const token = ++ebookAnimToken;
@@ -4169,6 +4187,7 @@ ${srcText}`;
             if (!cont) return;
             ebookSub = Math.max(0, Math.min(ebookSubTotal - 1, i));
             cont.style.scrollBehavior = 'auto';
+            ensureEbookSpacer(cont, ebookSub * ebookStep);
             animateScrollLeft(cont, ebookSub * ebookStep, smooth ? 220 : 0);
             updateEbookIndicator();
         }
@@ -7126,6 +7145,7 @@ ${targetSnippet}`;
                 if (touchMode === 'h') {
                     const cont = els.targetScrollContainer;
                     cont.style.scrollBehavior = 'auto';
+                    ensureEbookSpacer(cont, (ebookSubTotal - 1) * ebookStep);
                     cont.scrollLeft = Math.max(0, Math.min((ebookSubTotal - 1) * ebookStep, touchStartLeft - dx));
                 }
             }, { passive: true });
