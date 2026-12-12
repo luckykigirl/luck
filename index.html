@@ -650,6 +650,7 @@
         <button type="button" class="bookmark-toggle ebook-pill" title="책갈피"><span>책갈피</span><i data-lucide="bookmark" class="w-5 h-5"></i></button>
         <button type="button" id="ebookSpeakSelBtn" class="ebook-pill" title="선택한 문장을 읽어 줘요 (원문이면 영어, 번역문이면 한국어)"><span>선택한 문장 듣기</span><i data-lucide="volume-2" class="w-5 h-5"></i></button>
         <button type="button" id="ebookBatchTranslateBtn" class="ebook-pill" title="전체 번역 (현재 쪽부터 끝까지)"><span>전체 번역 (현재 쪽부터)</span><i data-lucide="fast-forward" class="w-5 h-5"></i></button>
+        <button type="button" id="ebookRetranslateFromBtn" class="ebook-pill" title="이미 번역된 쪽도 범위를 정해 다시 번역"><span>여기서부터 다시 번역</span><i data-lucide="rotate-ccw" class="w-5 h-5"></i></button>
         <button type="button" id="ebookSettingsBtn" class="ebook-pill"><span>테마 및 설정</span><span class="text-base font-black">Aa</span></button>
     </div>
 
@@ -3225,8 +3226,9 @@ ${tr}`;
             if (tts.playing && !tts.advancing && clamped !== state.currentPage) ttsStop();
             if (clamped === state.currentPage && !options.forceRender) return;
 
+            // 번역은 그 쪽에서 백그라운드로 계속 진행 (쪽을 넘겼다고 취소하면, 번역하던 글이 예전 것으로 되돌아가 버림)
             if (state.activeStreamAbortController && !state.isBatchTranslating) {
-                cancelActiveTranslation(true);
+                els.translationLoadingOverlay?.classList.add('hidden');
             }
 
             state.currentPage = clamped;
@@ -5386,6 +5388,11 @@ ${p.translatedText}`;
                 showToast('번역할 영어 원문이 비어 있습니다.', 'warning');
                 return false;
             }
+            if (!fromBatch && state.activeStreamAbortController) {
+                const runningIdx = state.pages.findIndex(p => p.status === 'translating');
+                showToast(`${runningIdx >= 0 ? (runningIdx + 1) + '쪽' : '다른 쪽'}을 번역하는 중이에요. 끝나면 다시 눌러 주세요.`, 'info');
+                return false;
+            }
 
             if (state.prefetchAbortController && state.prefetchingPageIndex === pageIndex) {
                 state.prefetchAbortController.abort();
@@ -5674,6 +5681,101 @@ ${p.translatedText}`;
             if (completedCount > 0) {
                 showToast(`총 ${completedCount}개 페이지 번역이 완료되었습니다.`, 'success');
             }
+        }
+
+        // ===== 여기서부터 다시 번역 (이미 번역된 쪽도 순서대로 다시 번역) =====
+        async function startRetranslateRange(startIdx, endIdx) {
+            if (state.isBatchTranslating) { cancelActiveTranslation(false); return; }
+            if (state.activeStreamAbortController) { showToast('지금 번역 중인 쪽이 끝난 뒤에 눌러 주세요.', 'info'); return; }
+            const idxs = [];
+            for (let i = Math.max(0, startIdx); i <= Math.min(state.totalPages - 1, endIdx); i++) {
+                const pg = state.pages[i];
+                if (pg && (pg.sourceText || '').trim()) idxs.push(i);
+            }
+            if (!idxs.length) { showToast('다시 번역할 쪽이 없어요.', 'info'); return; }
+
+            state.isBatchTranslating = true;
+            els.batchTranslateBtn?.classList.add('hidden');
+            els.stopBatchBtn?.classList.remove('hidden');
+            els.stopBatchBtn?.classList.add('flex');
+            if (els.translatePageBtn) els.translatePageBtn.disabled = true;
+            updateEbookFooterState();
+            showToast(`${idxs[0] + 1}쪽부터 ${idxs[idxs.length - 1] + 1}쪽까지 ${idxs.length}쪽을 다시 번역합니다. 중간에 멈춰도 아직 안 한 쪽은 예전 번역이 그대로예요.`, 'info');
+
+            let completed = 0;
+            let following = true;
+            for (const i of idxs) {
+                if (!state.isBatchTranslating) break;
+                if (following) {
+                    state.currentPage = i + 1;
+                    renderCurrentPage();
+                    scrollReaderToTop();
+                }
+                const ok = await translateSinglePage(i, true, true);
+                if (!ok) break;
+                completed++;
+                updateProgressPanel();
+                updateEbookFooterState();
+                following = (state.currentPage - 1 === i);
+            }
+
+            state.isBatchTranslating = false;
+            els.batchTranslateBtn?.classList.remove('hidden');
+            els.stopBatchBtn?.classList.add('hidden');
+            els.stopBatchBtn?.classList.remove('flex');
+            if (els.translatePageBtn) els.translatePageBtn.disabled = false;
+            updateEbookFooterState();
+            if (completed > 0) showToast(`${completed}쪽을 다시 번역했어요. 마음에 안 드는 쪽은 "이전 번역 복원"으로 되돌릴 수 있어요.`, 'success');
+        }
+
+        function openRetranslateModal() {
+            openToolModal('여기서부터 다시 번역', body => {
+                body.innerHTML = '';
+                const total = state.totalPages;
+                body.append(mk('div', 'text-xs text-slate-600 leading-relaxed', '이미 번역된 쪽도 정한 범위에서 순서대로 다시 번역해요. 앞 쪽 번역이 새로 바뀌므로 뒤 쪽도 그 문맥을 이어받아요. 이름 사전과 번역 노트를 먼저 정리해 두면 더 좋아요. 쪽마다 "이전 번역 복원"으로 되돌릴 수 있고, 멈추면 아직 안 한 쪽은 예전 번역이 그대로 남아요.'));
+                const row = mk('div', 'flex items-center gap-2 mt-4');
+                const mkNum = (val) => {
+                    const i = document.createElement('input');
+                    i.type = 'number'; i.min = '1'; i.max = String(total); i.value = String(val);
+                    i.className = 'w-20 text-sm border border-slate-300 rounded-lg px-2 py-1.5';
+                    return i;
+                };
+                const from = mkNum(state.currentPage), to = mkNum(total);
+                row.append(mk('span', 'text-xs text-slate-500', '시작'), from, mk('span', 'text-xs text-slate-500', '쪽부터'), to, mk('span', 'text-xs text-slate-500', '쪽까지'));
+                body.append(row);
+                const chips = mk('div', 'flex flex-wrap gap-1.5 mt-2');
+                const chip = (label, fn) => { const b = mk('button', 'text-[11px] font-semibold px-2.5 py-1.5 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-slate-700', label); b.type = 'button'; b.addEventListener('click', () => { fn(); refresh(); }); chips.append(b); };
+                chip('처음부터', () => { from.value = '1'; });
+                chip('지금 쪽부터', () => { from.value = String(state.currentPage); });
+                chip('끝까지', () => { to.value = String(total); });
+                chip('지금 쪽까지', () => { to.value = String(state.currentPage); });
+                body.append(chips);
+                const info = mk('div', 'text-xs font-semibold text-indigo-700 mt-3');
+                body.append(info);
+                const range = () => {
+                    const a = Math.min(total, Math.max(1, parseInt(from.value, 10) || 1));
+                    const b = Math.min(total, Math.max(1, parseInt(to.value, 10) || total));
+                    return [Math.min(a, b), Math.max(a, b)];
+                };
+                const refresh = () => {
+                    const [a, b] = range();
+                    const n = state.pages.slice(a - 1, b).filter(p => (p.sourceText || '').trim()).length;
+                    const avg = Number(safeGetStorage('ai_translator_avg_page_sec', 0)) || 25;
+                    const min = Math.max(1, Math.round(n * avg / 60));
+                    info.textContent = `${a}쪽 ~ ${b}쪽 · ${n}쪽 · 예상 약 ${min >= 60 ? Math.floor(min / 60) + '시간 ' + (min % 60) + '분' : min + '분'}`;
+                };
+                from.addEventListener('input', refresh); to.addEventListener('input', refresh); refresh();
+                const go = mk('button', 'mt-4 w-full text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl py-3', '이 범위 다시 번역 시작');
+                go.type = 'button';
+                go.addEventListener('click', () => {
+                    if (!getEffectiveApiKey() && !IS_GEMINI_CANVAS) { showToast('Gemini API 키가 필요합니다.', 'warning'); return; }
+                    const [a, b] = range();
+                    if (!window.confirm(`${a}쪽부터 ${b}쪽까지 다시 번역합니다. 쪽마다 요청이 들어가요. 시작할까요?`)) return;
+                    closeToolModal();
+                    startRetranslateRange(a - 1, b - 1);
+                });
+                body.append(go);
+            });
         }
 
         // ===== 목차 (챕터 제목 자동 인식) =====
@@ -6294,7 +6396,8 @@ ${JSON.stringify(targets)}`;
                     ['번역 점검', '누락 · 표기 어긋남 · 말투 섞임 · 거절 안내문 찾기', 'shield-check', openQualityModal],
                     ['이름 표기 점검', '같은 이름이 다르게 번역된 곳을 찾아 한 가지로 통일', 'users', openNameCheckModal],
                     ['반복·중복 번역 점검', '쪽 경계 중복 · 같은 문장이 다르게 번역된 곳 · 머리글', 'copy', openRepeatCheckModal],
-                    ['줄표(—) 정리', '영어 줄표가 어색하게 남은 문장을 자연스럽게 풀어쓰기', 'minus', openDashFixModal]
+                    ['줄표(—) 정리', '영어 줄표가 어색하게 남은 문장을 자연스럽게 풀어쓰기', 'minus', openDashFixModal],
+                    ['여기서부터 다시 번역', '이미 번역된 쪽도 범위를 정해 순서대로 다시 번역', 'rotate-ccw', openRetranslateModal]
                 ];
                 items.forEach(([title, desc, icon, fn]) => {
                     const b = mk('button', 'w-full flex items-center gap-3 px-3 py-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-left mb-2');
@@ -7123,6 +7226,10 @@ ${targetSnippet}`;
                 }
             });
             els.ebookBatchTranslateBtn?.addEventListener('click', startBatchTranslation);
+            document.getElementById('ebookRetranslateFromBtn')?.addEventListener('click', () => {
+                if (state.isBatchTranslating) { showToast('전체 번역이 진행 중이에요. 먼저 중지해 주세요.', 'info'); return; }
+                openRetranslateModal();
+            });
             els.exitFullscreenEbookBtn?.addEventListener('click', () => setEbookFullscreen(false));
 
             let touchStartX = 0, touchStartY = 0, touchStartT = 0, touchStartLeft = 0, touchMode = '';
