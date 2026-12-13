@@ -519,6 +519,11 @@
                         <span class="hidden sm:inline">전체 번역</span>
                     </button>
 
+                    <button type="button" id="retranslateFromBtn" class="flex items-center justify-center gap-1.5 bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs sm:text-sm font-semibold px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg transition shadow-2xs shrink-0" title="이미 번역된 쪽도 범위를 정해 다시 번역" aria-label="다시 번역">
+                        <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline">다시 번역</span>
+                    </button>
+
                     <button type="button" id="enterEbookFullscreenBtn" class="flex items-center justify-center gap-1.5 bg-amber-100 hover:bg-amber-200 active:bg-amber-300 text-stone-900 border border-amber-300 text-xs sm:text-sm font-bold px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg transition shadow-2xs shrink-0" title="전자책 풀스크린 읽기 모드">
                         <i data-lucide="book-open" class="w-4 h-4 text-amber-800"></i>
                         <span class="hidden sm:inline">이북</span>
@@ -5352,7 +5357,7 @@ ${p.translatedText}`;
 
             if (state.isBatchTranslating) {
                 state.isBatchTranslating = false;
-                els.batchTranslateBtn?.classList.remove('hidden');
+                els.batchTranslateBtn?.classList.remove('hidden'); document.getElementById('retranslateFromBtn')?.classList.remove('hidden');
                 els.stopBatchBtn?.classList.add('hidden');
                 els.stopBatchBtn?.classList.remove('flex');
                 cancelled = true;
@@ -5637,7 +5642,7 @@ ${p.translatedText}`;
             }
 
             state.isBatchTranslating = true;
-            els.batchTranslateBtn?.classList.add('hidden');
+            els.batchTranslateBtn?.classList.add('hidden'); document.getElementById('retranslateFromBtn')?.classList.add('hidden');
             els.stopBatchBtn?.classList.remove('hidden');
             els.stopBatchBtn?.classList.add('flex');
             if (els.translatePageBtn) els.translatePageBtn.disabled = true;
@@ -5672,7 +5677,7 @@ ${p.translatedText}`;
             }
 
             state.isBatchTranslating = false;
-            els.batchTranslateBtn?.classList.remove('hidden');
+            els.batchTranslateBtn?.classList.remove('hidden'); document.getElementById('retranslateFromBtn')?.classList.remove('hidden');
             els.stopBatchBtn?.classList.add('hidden');
             els.stopBatchBtn?.classList.remove('flex');
             if (els.translatePageBtn) els.translatePageBtn.disabled = false;
@@ -5695,7 +5700,7 @@ ${p.translatedText}`;
             if (!idxs.length) { showToast('다시 번역할 쪽이 없어요.', 'info'); return; }
 
             state.isBatchTranslating = true;
-            els.batchTranslateBtn?.classList.add('hidden');
+            els.batchTranslateBtn?.classList.add('hidden'); document.getElementById('retranslateFromBtn')?.classList.add('hidden');
             els.stopBatchBtn?.classList.remove('hidden');
             els.stopBatchBtn?.classList.add('flex');
             if (els.translatePageBtn) els.translatePageBtn.disabled = true;
@@ -5720,7 +5725,7 @@ ${p.translatedText}`;
             }
 
             state.isBatchTranslating = false;
-            els.batchTranslateBtn?.classList.remove('hidden');
+            els.batchTranslateBtn?.classList.remove('hidden'); document.getElementById('retranslateFromBtn')?.classList.remove('hidden');
             els.stopBatchBtn?.classList.add('hidden');
             els.stopBatchBtn?.classList.remove('flex');
             if (els.translatePageBtn) els.translatePageBtn.disabled = false;
@@ -7226,6 +7231,10 @@ ${targetSnippet}`;
                 }
             });
             els.ebookBatchTranslateBtn?.addEventListener('click', startBatchTranslation);
+            document.getElementById('retranslateFromBtn')?.addEventListener('click', () => {
+                if (state.isBatchTranslating) { showToast('전체 번역이 진행 중이에요. 먼저 중지해 주세요.', 'info'); return; }
+                openRetranslateModal();
+            });
             document.getElementById('ebookRetranslateFromBtn')?.addEventListener('click', () => {
                 if (state.isBatchTranslating) { showToast('전체 번역이 진행 중이에요. 먼저 중지해 주세요.', 'info'); return; }
                 openRetranslateModal();
