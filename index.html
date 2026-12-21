@@ -2598,7 +2598,7 @@ ${tr}`;
             // 길이는 영어 괄호를 뺀 글자 수로 비교 (괄호 병기 유무 때문에 정상 교정이 거부되지 않도록)
             const flat = (t) => t.replace(EN_PAREN_RE, '$1').length;
             if (!fixed || flat(fixed) < flat(tr) * 0.85 || flat(fixed) > flat(tr) * 1.15) return tr;
-            return fixed;
+            return safeEdit(tr, fixed) ? fixed : tr;
         }
 
         async function postProcessTranslation(pageIndex, text, signal) {
@@ -2628,6 +2628,7 @@ ${tr}`;
             const ratio = o.length / Math.max(1, s0.length);
             if (ratio < 0.2) return '원문보다 너무 짧음(요약 의심)';
             if (ratio > 2.2) return '원문보다 너무 김';
+            if (englishRuns(o).length) return '영어가 번역되지 않고 그대로 남음';
             if (/(Would you like|Let me know|I hope this|Here is the|Here's the|summary of|요약해 드리|번역해 드리겠|요약을 원하|다음 .{0,10}요약)/i.test(o.slice(0, 80) + ' ' + o.slice(-120)) && !/(Would you like|Let me know|summary of)/i.test(s0)) return '번역이 아닌 안내 문구가 섞임';
             if (prevTail && prevTail.length > 120 && bigramDice(koBigrams(o.slice(0, 300)), koBigrams(prevTail.slice(-300))) >= 0.55) return '앞 쪽 내용을 그대로 반복함';
             const names = parseNoteGlossary(els.translationNotesInput?.value || '').filter(g => termInText(s0, g.en));
@@ -2939,6 +2940,15 @@ ${tr}`;
         }
 
         async function handleDocumentUpload(event) {
+            // 번역해 두었던 백업 파일(JSON)을 고르면 글자 파일로 읽지 않고 프로젝트로 불러옴
+            try {
+                const bf = event.target.files && event.target.files[0];
+                if (bf && /\.json$/i.test(bf.name || '')) {
+                    const parsed = JSON.parse(await bf.text());
+                    const pd = parsed && parsed.project && Array.isArray(parsed.project.pages) ? parsed.project : (parsed && Array.isArray(parsed.pages) ? parsed : null);
+                    if (pd && pd.pages.length) return handleImportBackupJson(event);
+                }
+            } catch (e) { /* 백업 형식이 아니면 일반 문서로 계속 */ }
             const file = event.target.files?.[0];
             if (!file) return;
             if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
@@ -4181,6 +4191,8 @@ ${srcText}`;
 
         // ===== 이북: 쪽 나누기 (본문을 화면 크기의 세로 단으로 나눠 옆으로 넘김) =====
         let ebookPaged = false, ebookSub = 0, ebookSubTotal = 1, ebookStep = 0, ebookX0 = 0, ebookPendingSub = null, ebookLayoutPage = -1, ebookLayoutRaf = 0, ebookAnim = 0, ebookAnimToken = 0;
+        // 화면(장) 단위 쪽 번호: 지금까지 나눠 본 쪽의 장 수를 기억해 두고, 아직 안 본 쪽은 글자 수로 어림해서 책 전체 쪽 번호를 만듦
+        let ebookScreens = new Map(), ebookScreensSig = '', ebookMeasured = { chars: 0, screens: 0 }, ebookCpsFallback = 500;
 
         // 단 폭·간격·높이 계산 (옆 단이 화면에 비치지 않도록 간격을 충분히 둠)
         function computeColumnLayout(m) {
@@ -4193,8 +4205,31 @@ ${srcText}`;
         function countColumns(maxRel, X0, step) {
             return Math.max(1, Math.floor(Math.max(0, maxRel - X0 - 1) / step) + 1);
         }
+        // 책 전체를 화면 단위로 셌을 때의 지금 쪽 번호와 전체 쪽 수 (본 적 없는 쪽은 글자 수로 어림)
+        function ebookGlobalPageInfo() {
+            const cps = ebookMeasured.screens > 0 ? ebookMeasured.chars / ebookMeasured.screens : ebookCpsFallback;
+            let before = 0, total = 0;
+            state.pages.forEach((pg, i) => {
+                const pn = i + 1;
+                let n;
+                if (ebookScreens.has(pn)) n = ebookScreens.get(pn);
+                else {
+                    let len = (pg.translatedText || '').trim().length || Math.round((pg.sourceText || '').length * 0.55);
+                    if (ebookBilingual) len += (pg.sourceText || '').length;
+                    n = Math.max(1, Math.ceil(len / Math.max(60, cps)));
+                }
+                total += n;
+                if (pn < state.currentPage) before += n;
+            });
+            return { current: before + ebookSub + 1, total };
+        }
         function updateEbookIndicator() {
             if (!els.ebookPageIndicator) return;
+            if (ebookPaged && ebookStep) {
+                const g = ebookGlobalPageInfo();
+                els.ebookPageIndicator.textContent = `${g.current} / ${Math.max(g.total, g.current)}`;
+                return;
+            }
             els.ebookPageIndicator.textContent = `${state.currentPage} / ${state.totalPages}`;
         }
         function layoutEbookColumns() {
@@ -4235,6 +4270,15 @@ ${srcText}`;
                 Array.from(rg.getClientRects()).forEach(r => { if (r.width > 0) maxRight = Math.max(maxRight, r.right); });
                 ebookStep = lay.step; ebookX0 = lay.X0;
                 ebookSubTotal = countColumns(maxRight - cr.left, lay.X0, lay.step);
+                {
+                    const fs = parseFloat(vs.fontSize) || 17;
+                    const lhv = parseFloat(safeGetStorage('ai_translator_ebook_lh', '1.95')) || 1.95;
+                    const sig = `${lay.W}x${lay.H}|${fs}|${lhv}|${safeGetStorage('ai_translator_ebook_font', 'serif')}|${ebookBilingual ? 1 : 0}`;
+                    if (sig !== ebookScreensSig) { ebookScreensSig = sig; ebookScreens = new Map(); ebookMeasured = { chars: 0, screens: 0 }; }
+                    ebookCpsFallback = Math.max(80, Math.floor(lay.W / fs) * Math.floor(lay.H / (fs * lhv)) * 0.85);
+                    ebookScreens.set(state.currentPage, ebookSubTotal);
+                    if (ebookSubTotal >= 2) { ebookMeasured.chars += (view.textContent || '').length; ebookMeasured.screens += ebookSubTotal; }
+                }
                 const oldSp = document.getElementById('ebookScrollSpacer');
                 if (oldSp) oldSp.style.left = '0px';
                 ensureEbookSpacer(cont, (ebookSubTotal - 1) * ebookStep);
@@ -6446,7 +6490,7 @@ ${JSON.stringify(targets)}`;
             let changed = 0;
             targets.forEach((t, k) => {
                 const n = String(list[k] || '').trim();
-                if (!n || n.length < t.length * 0.6 || n.length > t.length * 1.6) return;
+                if (!n || n.length < t.length * 0.6 || n.length > t.length * 1.6 || !safeEdit(t, n)) return;
                 const at = text.indexOf(t);
                 if (at < 0) return;
                 text = text.slice(0, at) + n + text.slice(at + t.length);
@@ -6518,6 +6562,87 @@ ${JSON.stringify(targets)}`;
             });
         }
 
+        // ===== 번역문에 영어가 그대로 섞인 곳 =====
+        const ENGLISH_RUN = /(?:\b[A-Za-z][A-Za-z'’\-]*\b[ ,]+){6,}\b[A-Za-z][A-Za-z'’\-]*\b/g;
+        function englishRuns(text) {
+            return ((text || '').replace(/\([^)]*\)/g, ' ').match(ENGLISH_RUN)) || [];
+        }
+        // AI가 고쳐 쓴 결과가 원래 번역을 크게 해치지 않았는지 확인 (영어가 섞이거나 많이 달라지면 거부)
+        function safeEdit(orig, fixed) {
+            if (!fixed) return false;
+            if (bigramDice(koBigrams(orig), koBigrams(fixed)) < 0.8) return false;
+            if (hangulShare(fixed) < hangulShare(orig) - 0.03) return false;
+            if (englishRuns(fixed).length > englishRuns(orig).length) return false;
+            return true;
+        }
+        // 영어가 섞인 쪽 중, 이전 번역(보관본)은 깨끗한 쪽 = 되돌리면 고쳐지는 쪽
+        function findEnglishMixed(pages) {
+            const mixed = [], restorable = [];
+            pages.forEach((pg, i) => {
+                if (englishRuns(pg.translatedText || '').length) {
+                    mixed.push(i);
+                    const prev = (pg.prevTranslated || '').trim();
+                    if (prev && !englishRuns(prev).length) restorable.push(i);
+                }
+            });
+            return { mixed, restorable };
+        }
+        function restoreEnglishMixedPages(idxs) {
+            let n = 0;
+            idxs.forEach(i => {
+                const pg = state.pages[i];
+                const cur = pg.translatedText, prev = pg.prevTranslated;
+                if (!prev || !prev.trim()) return;
+                pg.translatedText = prev; pg.prevTranslated = cur; n++;
+            });
+            renderCurrentPage(); scheduleCloudSave();
+            return n;
+        }
+
+        // ===== 이어지는 짧은 쪽 합치기 =====
+        function findShortContinuations(pages) {
+            const lens = pages.map(p => (p.sourceText || '').trim().length).filter(n => n > 0).sort((a, b) => a - b);
+            if (lens.length < 3) return [];
+            const median = lens[Math.floor(lens.length / 2)];
+            const limit = Math.max(350, Math.round(median * 0.35));
+            const out = [];
+            for (let i = 1; i < pages.length; i++) {
+                const src = (pages[i].sourceText || '').trim();
+                const prev = (pages[i - 1].sourceText || '').trim();
+                if (!src || !prev || src.length >= limit) continue;
+                if (/^(chapter|part|book|prologue|epilogue)\b/i.test(src)) continue;        // 새 장은 합치지 않음
+                if (/[.!?…”"')\]]\s*$/.test(prev)) continue;                                 // 앞 쪽이 문장으로 끝났으면 합치지 않음
+                out.push(i);
+            }
+            return out;
+        }
+        async function mergeShortContinuations() {
+            const idxs = findShortContinuations(state.pages);
+            if (!idxs.length) return 0;
+            cancelActiveTranslation(true);
+            if (state.prefetchAbortController) state.prefetchAbortController.abort();
+            const removed = new Set();
+            for (let k = idxs.length - 1; k >= 0; k--) {
+                const i = idxs[k];
+                const a = state.pages[i - 1], b = state.pages[i];
+                const midSentence = !/[.!?…”"')\]]\s*$/.test((a.sourceText || '').trim());
+                const joiner = midSentence ? ' ' : '\n\n';
+                const trA = (a.translatedText || '').trim(), trB = (b.translatedText || '').trim();
+                a.sourceText = (a.sourceText || '').trim() + joiner + (b.sourceText || '').trim();
+                if (trA && trB) { a.translatedText = trA + joiner + trB; a.carryOut = b.carryOut || ''; }
+                else { if (trA || trB) a.prevTranslated = trA || trB; a.translatedText = ''; a.status = 'pending'; }
+                state.pages.splice(i, 1);
+                removed.add(i + 1);
+            }
+            const sorted = [...removed].sort((x, y) => x - y);
+            await afterPageStructureChange(pg => {
+                let t = pg;
+                while (removed.has(t)) t--;
+                return t - sorted.filter(r => r < t).length;
+            });
+            return idxs.length;
+        }
+
         // ===== 번역 현황판 =====
         function openPageMapModal() {
             openToolModal('번역 현황판', body => {
@@ -6529,7 +6654,7 @@ ${JSON.stringify(targets)}`;
                     if (!src) { stat.empty++; return { i, kind: 'empty' }; }
                     if (!t) { stat.pending++; return { i, kind: 'pending' }; }
                     const ratio = t.length / Math.max(src.length, 1);
-                    if (ratio < 0.4 || ratio > 1.6 || refusal(t)) { stat.warn++; return { i, kind: 'warn' }; }
+                    if (ratio < 0.4 || ratio > 1.6 || refusal(t) || englishRuns(t).length) { stat.warn++; return { i, kind: 'warn' }; }
                     stat.done++; return { i, kind: 'done' };
                 });
                 const total = stat.done + stat.pending + stat.warn;
@@ -6555,6 +6680,26 @@ ${JSON.stringify(targets)}`;
                     closeToolModal();
                     if (first && !state.isBatchTranslating) { state.currentPage = first.i + 1; renderCurrentPage(); startBatchTranslation(); }
                 }));
+                {
+                    const em = findEnglishMixed(state.pages);
+                    if (em.mixed.length) {
+                        const b = mkBtn(em.restorable.length ? `영어가 섞인 ${em.mixed.length}쪽 · 이전 번역으로 되돌리기 (${em.restorable.length}쪽)` : `영어가 섞인 ${em.mixed.length}쪽 (되돌릴 이전 번역이 없어 다시 번역이 필요해요)`, 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-900', () => {
+                            if (!em.restorable.length) { closeToolModal(); jumpToPage(em.mixed[0] + 1); return; }
+                            if (!window.confirm(`번역에 영어가 그대로 섞인 쪽 중 ${em.restorable.length}쪽을 이전 번역으로 되돌립니다. 계속할까요?`)) return;
+                            const n = restoreEnglishMixedPages(em.restorable);
+                            closeToolModal();
+                            showToast(`${n}쪽을 이전 번역으로 되돌렸어요. 남은 ${em.mixed.length - n}쪽은 다시 번역해 주세요.`, 'success');
+                        });
+                        bar.append(b);
+                    }
+                    const sc = findShortContinuations(state.pages);
+                    if (sc.length) bar.append(mkBtn(`이어지는 짧은 쪽 합치기 (${sc.length}쪽)`, 'bg-sky-50 hover:bg-sky-100 border-sky-300 text-sky-800', async () => {
+                        if (!window.confirm(`앞 쪽 문장이 이어지는 짧은 쪽 ${sc.length}개를 앞 쪽에 합칩니다.\n번역이 양쪽에 다 있으면 그대로 이어 붙이고, 한쪽만 있으면 그 쪽은 다시 번역이 필요해요. 쪽 수가 줄어들어요. 계속할까요?`)) return;
+                        const n = await mergeShortContinuations();
+                        closeToolModal();
+                        showToast(`${n}쪽을 앞 쪽에 합쳤어요. 전체 ${state.totalPages}쪽이에요.`, 'success');
+                    }));
+                }
                 const parenMode = parenGlossEnabled() ? 'on' : 'off';
                 const ep = dedupeParensAcrossBook(state.pages, false, parenMode);
                 if (ep.removed > 0) bar.append(mkBtn(`이름·반복된 영어 병기 지우기 (${ep.removed}곳)`, 'bg-rose-50 hover:bg-rose-100 border-rose-300 text-rose-700', () => {
