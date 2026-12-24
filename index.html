@@ -1405,7 +1405,7 @@
                     pageNumber: p.pageNumber,
                     sourceText: p.sourceText,
                     translatedText: p.translatedText,
-                    prevTranslated: p.prevTranslated || "", carryOut: p.carryOut || "", carryTrim: p.carryTrim || "",
+                    prevTranslated: p.prevTranslated || "", carryOut: p.carryOut || "", carryTrim: p.carryTrim || "", sourceOriginal: p.sourceOriginal || "",
                     status: p.status
                 }))
             };
@@ -1487,7 +1487,7 @@
                     pageNumber: p.pageNumber || idx + 1,
                     sourceText: p.sourceText || "",
                     translatedText: p.translatedText || "",
-                    prevTranslated: p.prevTranslated || "", carryOut: p.carryOut || "", carryTrim: p.carryTrim || "",
+                    prevTranslated: p.prevTranslated || "", carryOut: p.carryOut || "", carryTrim: p.carryTrim || "", sourceOriginal: p.sourceOriginal || "",
                     status: normalizedStatus
                 };
             });
@@ -1895,7 +1895,25 @@
             showToast('저장된 API 키를 지웠습니다. 번역하려면 키를 다시 입력해 주세요.', 'info');
         }
 
+        // ===== 오류 기록 (문제가 생겼을 때 진단 정보로 복사해서 보낼 수 있게) =====
+        const APP_BUILD = '럭키북 2026.12 (원문 정리·진단 정보)';
+        let appErrorLog = (loadJson('ai_translator_error_log', []) || []).slice(-30);
+        function logAppError(kind, message, detail) {
+            try {
+                appErrorLog.push({
+                    t: new Date().toISOString().slice(0, 19).replace('T', ' '),
+                    kind, msg: String(message || '').slice(0, 300), detail: String(detail || '').slice(0, 400),
+                    page: (typeof state !== 'undefined' && state.currentPage) || 0
+                });
+                if (appErrorLog.length > 30) appErrorLog.shift();
+                saveJson('ai_translator_error_log', appErrorLog);
+            } catch (e) { /* 기록 실패는 무시 */ }
+        }
+        window.addEventListener('error', (e) => logAppError('오류', e.message, `${e.filename || ''}:${e.lineno || ''}`));
+        window.addEventListener('unhandledrejection', (e) => logAppError('처리 안 된 오류', e.reason && e.reason.message || e.reason, e.reason && e.reason.stack ? String(e.reason.stack).split('\n').slice(0, 3).join(' | ') : ''));
+
         function showToast(message, type = 'info') {
+            if (type === 'error') logAppError('알림', message);
             if (!els.toastContainer) return;
             const toast = document.createElement('div');
             const colors = {
@@ -2184,6 +2202,7 @@
         // 여러 번 실패했을 때, 가장 도움이 되는 원인을 골라 사용자에게 보여줌
         // (예전에는 마지막 시도의 오류만 보여줘서 진짜 원인이 가려졌음)
         function explainGeminiFailure(failures) {
+            try { logAppError('API', (failures || []).map(f => `${f.model}:${f.status}:${String(f.message || '').slice(0, 80)}`).join(' | ')); } catch (e) { /* 무시 */ }
             const f = failures.find(x => x.status && x.status !== 404) || failures[0];
             if (!f) return new Error("Gemini API 연결에 실패했습니다.");
             let hint = "";
@@ -6539,6 +6558,183 @@ ${JSON.stringify(targets)}`;
             });
         }
 
+        // ===== 원문 정리 (PDF에서 가져온 영어 원문의 끊긴 줄·쪼개진 단어·머리글 정리) =====
+        function cleanSourceText(text) {
+            if (!text) return text || '';
+            let t = String(text).replace(/\r/g, '');
+            if ((t.match(/\\n/g) || []).length >= 2) t = t.replace(/\\n/g, '\n');      // 잘못 불러와 글자 그대로 남은 \n
+            t = stripRunningLines(t);
+            // 맨 앞·맨 끝의 쪽 번호만 있는 줄
+            {
+                const ls = t.split('\n');
+                const idxs = ls.map((l, i) => (l.trim() ? i : -1)).filter(i => i >= 0);
+                const drop = new Set();
+                [idxs[0], idxs[idxs.length - 1]].forEach(i => { if (i !== undefined && /^\s*\d{1,4}\s*$/.test(ls[i])) drop.add(i); });
+                if (drop.size) t = ls.filter((_, i) => !drop.has(i)).join('\n');
+            }
+            t = t.replace(/\b(?:[A-Za-z] ){3,}[A-Za-z]\b/g, m => m.replace(/ /g, ''));                 // "P a g e" → "Page"
+            t = t.replace(/([A-Za-z]{2,})-[ \t]*\n[ \t]*([a-z])/g, '$1$2');                           // 줄 끝 하이픈으로 나뉜 단어 잇기
+            t = t.replace(/([a-z]{4,}) ([b-hj-z])(?=[\s.,;:!?)"”’']|$)/g, '$1$2');                    // "balancin g" → "balancing"
+            const raw = t.split('\n').map(x => x.replace(/[ \t]+/g, ' ').trim());
+            const lens = raw.filter(Boolean).map(x => x.length).sort((a, b) => a - b);
+            const wrap = lens.length >= 8 ? lens[Math.floor(lens.length * 0.9)] : 0;
+            const paras = [];
+            let cur = '', lastLen = 0;
+            const flush = () => { if (cur) paras.push(cur); cur = ''; lastLen = 0; };
+            raw.forEach(line => {
+                if (!line) { flush(); return; }
+                if (!cur) { cur = line; lastLen = line.length; return; }
+                const endsTerm = /[.!?…:;]["”’')\]]*$/.test(cur);
+                const nextLower = /^[a-z]/.test(line);
+                const nextQuote = /^["“‘']/.test(line);
+                const longPrev = wrap > 0 && lastLen >= wrap * 0.6;
+                let join;
+                if (!endsTerm) join = nextLower || longPrev;
+                else join = wrap > 0 && !nextQuote && lastLen >= wrap * 0.85;
+                if (join) { cur += ' ' + line; } else { flush(); cur = line; }
+                lastLen = line.length;
+            });
+            flush();
+            return paras.join('\n\n').replace(/([a-z]{2,}[.!?])([A-Z][a-z])/g, '$1 $2').trim();
+        }
+        function isSafeClean(orig, cleaned) {
+            const n = (x) => ((x || '').match(/[A-Za-z0-9]/g) || []).length;
+            return n(cleaned) >= n(orig) * 0.88;
+        }
+        function planSourceClean(includeTranslated) {
+            const plan = [];
+            state.pages.forEach((pg, i) => {
+                const src = pg.sourceText || '';
+                if (!src.trim()) return;
+                if (!includeTranslated && (pg.translatedText || '').trim()) return;
+                const c = cleanSourceText(src);
+                if (c !== src.trim() && c !== src && isSafeClean(src, c)) plan.push({ i, c });
+            });
+            return plan;
+        }
+        function applySourceClean(plan) {
+            plan.forEach(({ i, c }) => {
+                const pg = state.pages[i];
+                if (!pg.sourceOriginal) pg.sourceOriginal = pg.sourceText;
+                pg.sourceText = c;
+                pg.carryOut = ''; pg.carryTrim = '';
+            });
+            runningCache = { sig: '', set: new Set() };
+            renderCurrentPage(); scheduleCloudSave();
+            return plan.length;
+        }
+        function restoreSourceOriginals() {
+            let n = 0;
+            state.pages.forEach(pg => {
+                if (pg.sourceOriginal) { pg.sourceText = pg.sourceOriginal; pg.sourceOriginal = ''; pg.carryOut = ''; pg.carryTrim = ''; n++; }
+            });
+            runningCache = { sig: '', set: new Set() };
+            renderCurrentPage(); scheduleCloudSave();
+            return n;
+        }
+        function openSourceCleanModal() {
+            openToolModal('원문 정리', body => {
+                body.innerHTML = '';
+                body.append(mk('div', 'text-xs text-slate-600 leading-relaxed', 'PDF에서 가져온 영어 원문의 문제를 정리해요. ① 문장 중간에서 끊긴 줄 이어 붙이기 ② 문단 나누기 복원 ③ 쪼개진 단어("balancin g")와 띄어 쓴 글자("P a g e") 붙이기 ④ 줄 끝 하이픈으로 나뉜 단어 잇기 ⑤ 쪽 머리글·바닥글과 쪽 번호 줄 지우기. 정리하기 전의 원문은 보관돼서 언제든 되돌릴 수 있어요.'));
+                const optRow = mk('label', 'flex items-start gap-2 text-xs text-slate-700 mt-3 cursor-pointer');
+                const chk = document.createElement('input');
+                chk.type = 'checkbox'; chk.className = 'mt-0.5 rounded';
+                optRow.append(chk, mk('span', '', '이미 번역된 쪽도 정리하기 (원문 문단이 바뀌어서 쪽 경계의 이어 번역 기록이 초기화돼요. 보통은 끄고, 앞으로 번역할 쪽만 정리하는 걸 권해요)'));
+                body.append(optRow);
+                const stat = mk('div', 'text-xs font-semibold text-indigo-700 mt-3');
+                const sample = mk('div', 'mt-2 space-y-2');
+                const bar = mk('div', 'flex flex-wrap gap-2 mt-3');
+                body.append(stat, sample, bar);
+                const refresh = () => {
+                    const plan = planSourceClean(chk.checked);
+                    stat.textContent = plan.length ? `정리하면 달라지는 쪽 ${plan.length}개` : '정리할 쪽이 없어요. (이미 깨끗하거나, 번역된 쪽이라 제외됐어요)';
+                    sample.innerHTML = '';
+                    if (plan.length) {
+                        const first = plan[0];
+                        const cut = (t) => (t.length > 360 ? t.slice(0, 360) + '…' : t);
+                        const box = (label, t, cls) => { const d = mk('div', `rounded-lg border p-2 ${cls}`); d.append(mk('div', 'text-[11px] font-bold text-slate-500 mb-1', label), mk('div', 'text-xs text-slate-800 leading-relaxed whitespace-pre-wrap', cut(t))); return d; };
+                        sample.append(mk('div', 'text-[11px] text-slate-500', `예시: ${first.i + 1}쪽`), box('정리 전', state.pages[first.i].sourceText, 'border-slate-200 bg-slate-50'), box('정리 후', first.c, 'border-emerald-200 bg-emerald-50/50'));
+                    }
+                    bar.innerHTML = '';
+                    const mkBtn = (label, cls, fn) => { const x = mk('button', 'text-xs font-bold rounded-lg px-3 py-2 border ' + cls, label); x.type = 'button'; x.addEventListener('click', fn); return x; };
+                    if (plan.length) bar.append(mkBtn(`정리하기 (${plan.length}쪽)`, 'bg-indigo-600 hover:bg-indigo-700 border-indigo-600 text-white', () => {
+                        if (!window.confirm(`${plan.length}쪽의 영어 원문을 정리합니다. 정리 전 원문은 보관되고 "정리 되돌리기"로 복구할 수 있어요. 계속할까요?`)) return;
+                        const n = applySourceClean(plan);
+                        showToast(`${n}쪽의 원문을 정리했어요.`, 'success');
+                        refresh();
+                    }));
+                    const restorable = state.pages.filter(pg => pg.sourceOriginal).length;
+                    if (restorable) bar.append(mkBtn(`정리 되돌리기 (${restorable}쪽)`, 'bg-white hover:bg-slate-50 border-slate-300 text-slate-700', () => {
+                        if (!window.confirm(`${restorable}쪽의 원문을 정리 전 상태로 되돌립니다. 계속할까요?`)) return;
+                        const n = restoreSourceOriginals();
+                        showToast(`${n}쪽을 정리 전 원문으로 되돌렸어요.`, 'success');
+                        refresh();
+                    }));
+                };
+                chk.addEventListener('change', refresh);
+                refresh();
+            });
+        }
+
+        // ===== 진단 정보 (오류 기록 + 설정을 복사) =====
+        async function buildDiagnostics() {
+            const L = [];
+            const translated = state.pages.filter(p => (p.translatedText || '').trim()).length;
+            const standalone = Boolean(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+            L.push('럭키북 진단 정보 (책 내용은 들어 있지 않아요)');
+            L.push(`시각: ${new Date().toLocaleString('ko-KR')}`);
+            L.push(`빌드: ${APP_BUILD}`);
+            L.push(`기기: ${navigator.userAgent}`);
+            L.push(`화면: ${window.innerWidth}x${window.innerHeight} · 홈 화면 앱: ${standalone ? '예' : '아니오'}`);
+            L.push(`책: ${state.docTitle || '-'} · ${state.currentPage}/${state.totalPages}쪽 · 번역됨 ${translated}쪽`);
+            L.push(`모드: ${state.isEbookFullscreen ? '이북' : '번역 화면'} · 옆으로 넘기기 ${ebookPaged ? `켜짐 (이 쪽 ${ebookSub + 1}/${ebookSubTotal}장, 한 장 이동 ${Math.round(ebookStep)}px)` : '꺼짐'}`);
+            L.push(`번역 설정: 문체 ${state.selectedPreset} · 모델 ${getGeminiModelChoice()} · 이름 기억 ${autoLearnEnabled() ? '켬' : '끔'} · 영어 병기 ${parenGlossEnabled() ? '켬' : '끔'} · 번역 뒤 점검 ${postChecksEnabled() ? '켬' : '끔'}`);
+            L.push(`읽기 설정: 글꼴 ${safeGetStorage('ai_translator_ebook_font', 'serif')} · 줄 간격 ${safeGetStorage('ai_translator_ebook_lh', '1.95')} · 여백 ${safeGetStorage('ai_translator_ebook_px', '0px')} · 넘기기 방식 ${safeGetStorage('ai_translator_ebook_paged', 'true')}`);
+            L.push(`API 키: ${getEffectiveApiKey() ? '있음' : '없음'} (키 자체는 포함하지 않아요)`);
+            try {
+                const persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : null;
+                const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
+                L.push(`저장소: 보호 ${persisted === null ? '알 수 없음' : (persisted ? '켜짐' : '꺼짐')}${est && est.usage ? ` · 사용 ${Math.round(est.usage / 1048576)}MB` : ''}`);
+            } catch (e) { /* 무시 */ }
+            const bad = state.pages.filter(p => englishRuns(p.translatedText || '').length).length;
+            L.push(`번역에 영어가 섞인 쪽: ${bad}개 · 원문 정리한 쪽: ${state.pages.filter(p => p.sourceOriginal).length}개`);
+            L.push('');
+            L.push(`최근 오류 기록 ${appErrorLog.length}개:`);
+            if (!appErrorLog.length) L.push('(없음)');
+            appErrorLog.slice().reverse().forEach(e => L.push(`- ${e.t} [${e.kind}] ${e.page}쪽 · ${e.msg}${e.detail ? ' · ' + e.detail : ''}`));
+            return L.join('\n');
+        }
+        async function copyTextToClipboard(text, ta) {
+            try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* 아래 방법으로 */ }
+            try { ta.focus(); ta.select(); return document.execCommand('copy'); } catch (e2) { return false; }
+        }
+        function openDiagModal() {
+            openToolModal('진단 정보 복사', body => {
+                body.innerHTML = '';
+                body.append(mk('div', 'text-xs text-slate-600 leading-relaxed', '문제가 생겼을 때 아래 내용을 복사해서 보내 주세요. 기기 정보, 설정, 최근 오류 기록이 들어 있고, 책 내용과 API 키는 들어 있지 않아요.'));
+                const ta = document.createElement('textarea');
+                ta.readOnly = true; ta.rows = 14;
+                ta.className = 'w-full mt-3 text-[11px] leading-relaxed p-2.5 border border-slate-300 rounded-xl bg-slate-50 font-mono';
+                ta.value = '만드는 중...';
+                body.append(ta);
+                buildDiagnostics().then(t => { ta.value = t; });
+                const bar = mk('div', 'flex flex-wrap gap-2 mt-3');
+                const mkBtn = (label, cls, fn) => { const x = mk('button', 'text-xs font-bold rounded-lg px-3 py-2 border ' + cls, label); x.type = 'button'; x.addEventListener('click', fn); return x; };
+                bar.append(
+                    mkBtn('복사하기', 'bg-indigo-600 hover:bg-indigo-700 border-indigo-600 text-white', async () => {
+                        const ok = await copyTextToClipboard(ta.value, ta);
+                        showToast(ok ? '복사했어요. 대화창에 붙여 넣어 주세요.' : '복사하지 못했어요. 글상자를 길게 눌러 전체 선택 후 복사해 주세요.', ok ? 'success' : 'warning');
+                    }),
+                    mkBtn('오류 기록 지우기', 'bg-white hover:bg-slate-50 border-slate-300 text-slate-700', async () => {
+                        appErrorLog = []; saveJson('ai_translator_error_log', appErrorLog);
+                        ta.value = await buildDiagnostics();
+                        showToast('오류 기록을 지웠어요.', 'success');
+                    })
+                );
+                body.append(bar);
+            });
+        }
+
         // ===== 번역 점검 모음 (현황판·점검·이름·중복을 한곳에) =====
         function openQcHubModal() {
             openToolModal('번역 점검 모음', body => {
@@ -6549,7 +6745,9 @@ ${JSON.stringify(targets)}`;
                     ['번역 현황판', '쪽별 번역 상태 · 이어서 번역 · 영어 병기·이름 일괄 정리', 'layout-grid', openPageMapModal],
                     ['번역 점검', '누락 · 표기 어긋남 · 말투 섞임 · 거절 안내문 찾기', 'shield-check', openQualityModal],
                     ['이름 표기 점검', '같은 이름이 다르게 번역된 곳을 찾아 한 가지로 통일', 'users', openNameCheckModal],
-                    ['반복·중복 번역 점검', '쪽 경계 중복 · 같은 문장이 다르게 번역된 곳 · 머리글', 'copy', openRepeatCheckModal]
+                    ['반복·중복 번역 점검', '쪽 경계 중복 · 같은 문장이 다르게 번역된 곳 · 머리글', 'copy', openRepeatCheckModal],
+                    ['원문 정리', '끊긴 줄·쪼개진 단어·머리글을 정리해서 번역이 더 정확해져요', 'wand-sparkles', openSourceCleanModal],
+                    ['진단 정보 복사', '문제가 생기면 오류 기록과 설정을 복사해서 보내 주세요', 'clipboard-copy', openDiagModal]
                 ];
                 items.forEach(([title, desc, icon, fn]) => {
                     const b = mk('button', 'w-full flex items-center gap-3 px-3 py-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-left mb-2');
